@@ -1,27 +1,24 @@
-# GTA V Model Studio — v0.1 prototype
+# GTA V Model Studio — v0.2 prototype
 
-## What works now
-- Responsive iPhone-first editor shell / PWA manifest
-- Three.js viewport, orbit camera, grid and view presets
+## Added in v0.2
+- RPF file selection now runs a local header inspection: file size, first four-byte magic, and first 32 bytes as hex.
+- RPF7 signature is identified as a preliminary check only.
+- Updated UI copy and service-worker cache version.
+
+## Working features
+- iPhone-first responsive Three.js editor / PWA shell
 - Add/select/move/rotate/scale primitive meshes
-- Object list and numeric transform inspector
-- Import GLB, GLTF, OBJ and STL
-- Export current scene to GLB
-- Local file selection; files are not uploaded to a server
+- Import GLB, GLTF, OBJ and STL; export GLB
+- Local file selection; selected files are not uploaded to a server
+- Preliminary RPF header inspector (does NOT unpack the archive)
 
-## Not implemented yet
-- GTA V RPF archive extraction/repacking
-- YFT/YDR/YDD/YTD decoding and writing
-- GTA skeletons, shaders, collision, LODs and game-ready export
-- FBX import (listed as a future format only)
-- Native signed iOS IPA
+## Not implemented — important
+- RPF directory-table parsing, archive extraction/repacking, decompression/decryption
+- YFT/YDR/YDD/YTD decoding or writing; GTA skeletons, shaders, collision, LODs
+- Converting GTA V vehicle assets into editable Three.js meshes
+- Native signed iOS IPA or a server-side processing backend
 
-The GTA-specific formats are deliberately marked as unsupported instead of pretending they work. A real parser/writer and test assets are required before those functions can be claimed.
+A real RPF/YFT pipeline needs a format-specific parser/writer and legally obtained test assets. This build does not claim that selecting an RPF means its contents have been extracted.
 
 ## Run
-Serve this folder over HTTPS or localhost (ES modules and service workers require a secure context). Example:
-`python3 -m http.server 8000`
-
-Open the URL in Safari. On iPhone, use Share → Add to Home Screen.
-
-Three.js is loaded from jsDelivr CDN, so the first launch needs internet access. This is a prototype, not a production app or IPA.
+Serve over HTTPS or localhost. Three.js is loaded from jsDelivr, so first launch needs internet access. On iPhone Safari use Share → Add to Home Screen.
