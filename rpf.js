@@ -20,7 +20,7 @@ const u24=(b,o)=>b[o]|b[o+1]<<8|b[o+2]<<16, u32=(b,o)=>(b[o]|b[o+1]<<8|b[o+2]<<1
 const cstr=(b,o)=>{let e=o;while(e<b.length&&b[e])e++;return new TextDecoder().decode(b.subarray(o,e))};
 const isRsc=b=>b.length>=16&&u32(b,0)===0x37435352;
 export async function openRpf(rd,{key}={}){
- const h=await rd.read(0,16);if(h.length<16||u32(h,0)!==0x37465052)throw new Error('ไม่ใช่ไฟล์ RPF7 (magic ไม่ตรง)');
+ const h=await rd.read(0,16);if(h.length<16||u32(h,0)!==0x52504637)throw new Error('ไม่ใช่ไฟล์ RPF7 (magic ไม่ตรง)');
  const count=u32(h,4),namesLen=u32(h,8),enc=u32(h,12);
  if(enc===ENC.NG)throw new Error('RPF นี้ใช้เข้ารหัส NG — เวอร์ชันนี้ยังไม่รองรับ');
  if(enc!==ENC.OPEN&&enc!==ENC.NONE&&enc!==ENC.AES)throw new Error('ไม่รู้จักชนิดการเข้ารหัส 0x'+enc.toString(16));
@@ -47,8 +47,8 @@ export async function readResource(bytes){if(!isRsc(bytes))throw new Error('ไ�
 // Diagnose a file that is not a plain RPF7: identify the format and look for an RPF7 header at an offset (wrapper)
 export async function sniff(rd){const head=await rd.read(0,Math.min(rd.size,65536));const hex=[...head.subarray(0,32)].map(b=>b.toString(16).padStart(2,'0')).join(' ');
  const ascii=[...head.subarray(0,8)].map(b=>b>=32&&b<127?String.fromCharCode(b):'.').join('');const m=u32(head,0);let kind='ไม่รู้จัก';
- const sig={0x37465052:'RPF7 (GTA V)',0x38465052:'RPF8 (RDR2)',0x30465052:'RPF0',0x32465052:'RPF2',0x33465052:'RPF3 (GTA IV)',0x34465052:'RPF4',0x36465052:'RPF6 (RDR1/Max Payne 3)',0x04034B50:'ZIP',0x37435352:'RSC7 resource (ไฟล์ .yft/.ydr เดี่ยว ไม่ใช่ RPF)'};
+ const sig={0x52504637:'RPF7 (GTA V)',0x52504638:'RPF8 (RDR2)',0x52504630:'RPF0',0x52504632:'RPF2',0x52504633:'RPF3 (GTA IV)',0x52504634:'RPF4',0x52504636:'RPF6 (RDR1/Max Payne 3)',0x04034B50:'ZIP',0x37435352:'RSC7 resource (ไฟล์ .yft/.ydr เดี่ยว ไม่ใช่ RPF)'};
  if(sig[m])kind=sig[m];else if(head[0]===0x1f&&head[1]===0x8b)kind='GZIP';else if(head[0]===0x37&&head[1]===0x7a)kind='7-Zip';else if(head.every(b=>b===0))kind='ข้อมูลเป็นศูนย์ทั้งหมด (ไฟล์อาจยังโหลดจาก iCloud ไม่ครบ)';
- let rpf7At=-1;for(let i=1;i+4<=head.length;i++)if(u32(head,i)===0x37465052){rpf7At=i;break}
+ let rpf7At=-1;for(let i=1;i+4<=head.length;i++)if(u32(head,i)===0x52504637){rpf7At=i;break}
  return{size:rd.size,hex,ascii,kind,rpf7At}}
 export const shifted=(rd,off)=>({size:rd.size-off,read:(o,l)=>rd.read(o+off,l)});

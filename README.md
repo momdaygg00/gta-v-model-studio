@@ -1,4 +1,14 @@
-# GTA V Model Studio — v0.3 prototype
+# GTA V Model Studio — v0.4 prototype
+
+## Added in v0.4
+- `yft.js`: reads geometry from a GTA V (legacy, RSC7 v162) fragment: position / normal / uv0, all 4 LODs. Verified on a real YFT (wave125s_mds.yft, 95 parts, 363,852 vertices): every vertex lies inside the bounds stored in the file and no index is out of range.
+- RPF tab: "ดู 3D" button on .yft entries; .yft files can also be opened directly with "เปิดโมเดล".
+- RPF7 magic byte order fixed (v0.3.4), verified on a real dlc.rpf incl. nested RPFs.
+- Test: `YFT=file.yft node test/yft.test.mjs`
+
+## Still NOT done
+- Textures (.ytd decode + shader -> texture mapping), skeleton/bones, fragment child parts (wheels, doors), .ydr/.ydd
+- Writing YFT/RPF back for use in GTA V
 
 ## Added in v0.3
 - `rpf.js`: RPF7 reader — TOC/directory tree, extract binary + resource entries, deflate, AES-256 (16 rounds, user-supplied key), nested RPF, RSC7 header/flags/decompress

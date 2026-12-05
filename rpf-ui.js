@@ -1,4 +1,6 @@
 import {openRpf,fromFile,readResource,ENC,sniff,shifted} from './rpf.js';
+import {buildYft} from './yft-view.js';
+let viewerHook=null;export const setViewerHook=f=>viewerHook=f;
 const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"']/g,'');
 const KEY='gtav-aes-key';let archive=null,stack=[],keyBytes=null;
 try{const k=localStorage.getItem(KEY);if(k)keyBytes=Uint8Array.from(k.match(/../g).map(h=>parseInt(h,16)))}catch{}
@@ -18,6 +20,7 @@ function render(){const box=$('#rpfList'),q=$('#rpfFilter').value.toLowerCase();
   const act=(t,f)=>{const b=document.createElement('button');b.textContent=t;b.onclick=async()=>{try{say('กำลังอ่าน '+e.name+' …');await f();}catch(x){console.error(x);say(e.name+': '+x.message,true)}};row.appendChild(b)};
   if(ext==='rpf')act('เปิด',async()=>{const n=await archive.openNested(e);stack.push(archive);archive=n;render();say('เปิด RPF ซ้อนใน: '+e.name)});
   act('บันทึก',async()=>{const d=await archive.extract(e);download(d,e.name);say('บันทึก '+e.name+' ('+kb(d.length)+')')});
+  if(ext==='yft'&&viewerHook)act('ดู 3D',async()=>{const {root,stats}=await buildYft(await archive.extract(e),e.name);viewerHook(root,e.name,stats);say(`${e.name}: ${stats.parts} ชิ้น • ${stats.verts.toLocaleString()} จุดยอด • ${Math.round(stats.tris).toLocaleString()} สามเหลี่ยม (ยังไม่มีพื้นผิว)`)});
   if(e.kind==='res')act('ข้อมูล',async()=>{const r=await readResource(await archive.extract(e));say(`${e.name}: RSC7 v${r.version} • system ${kb(r.systemSize)} • graphics ${kb(r.graphicsSize)} • คลายแล้ว ${kb(r.data.length)} — ยังไม่แปลงเป็นโมเดล 3D`)});
   box.appendChild(row)}
  if(archive.files.length>rows.length&&!q)box.insertAdjacentHTML('beforeend',`<div class="muted">แสดง ${rows.length} จาก ${archive.files.length} — ใช้ช่องค้นหา</div>`)}
