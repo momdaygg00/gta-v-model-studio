@@ -15,7 +15,7 @@
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><span class="brandmark">3D</span><div><b>GTA V MODEL STUDIO</b><small>iOS • Web Edition v0.2</small></div></div>
+  <div class="brand"><span class="brandmark">3D</span><div><b>GTA V MODEL STUDIO</b><small>iOS • Web Edition v0.3</small></div></div>
   <div class="top-actions">
     <button id="openBtn" class="primary">＋ เปิดโมเดล</button>
     <button id="exportBtn">ส่งออก GLB</button>
@@ -50,7 +50,7 @@
     <div class="bottom-bar"><span id="selectionStatus">ไม่ได้เลือกวัตถุ</span><span>ลาก: หมุนกล้อง • สองนิ้ว: ซูม/เลื่อน</span></div>
   </main>
   <aside class="inspector">
-    <div class="tabs"><button class="tab active" data-panel="scene">Scene</button><button class="tab" data-panel="transform">Transform</button><button class="tab" data-panel="info">ไฟล์</button></div>
+    <div class="tabs"><button class="tab active" data-panel="scene">Scene</button><button class="tab" data-panel="transform">Transform</button><button class="tab" data-panel="rpf">RPF</button><button class="tab" data-panel="info">ไฟล์</button></div>
     <section id="scenePanel" class="inspector-panel">
       <div class="panel-title">รายการวัตถุ</div>
       <div id="objectList" class="object-list"><div class="muted">ยังไม่มีวัตถุในฉาก</div></div>
@@ -61,10 +61,17 @@
       <div class="panel-title">Transform</div>
       <div id="transformFields" class="fields"><p class="muted">เลือกวัตถุก่อน</p></div>
     </section>
+    <section id="rpfPanel" class="inspector-panel" hidden>
+      <div class="panel-title">เนื้อหาใน RPF</div>
+      <div class="primitive-grid"><button id="rpfUp">↰ ชั้นนอก</button><button id="rpfKeyBtn">นำเข้า AES key</button><button id="rpfKeyClear">ลบ key</button><input id="rpfKeyInput" type="file" hidden></div>
+      <input id="rpfFilter" class="rpf-filter" type="search" placeholder="ค้นหา เช่น .yft, .ytd">
+      <p id="rpfStatus" class="muted">เปิดไฟล์ .rpf ที่ปุ่ม “เปิดโมเดล” เพื่อดูรายการไฟล์</p>
+      <div id="rpfList" class="rpf-list"></div>
+    </section>
     <section id="infoPanel" class="inspector-panel" hidden>
       <div class="panel-title">ข้อมูลไฟล์</div>
       <div id="fileInfo" class="file-info">ยังไม่มีไฟล์นำเข้า</div><div id="rpfReport" class="rpf-report"><b>RPF Inspector</b><p class="muted">เลือกไฟล์ .rpf เพื่ออ่านข้อมูลส่วนหัวและตรวจสอบชนิดไฟล์</p></div>
-      <div class="notice"><b>สถานะ GTA V formats</b><p>RPF: ตรวจสอบลายเซ็นและส่วนหัวไฟล์เบื้องต้นได้แล้ว แต่ยังไม่แตก/เขียน archive • YFT/YDR/YDD/YTD ยังไม่ถอดรหัสเป็นโมเดล</p></div>
+      <div class="notice"><b>สถานะ GTA V formats</b><p>RPF7: อ่านรายการไฟล์และแตกไฟล์ได้ (ไม่เข้ารหัส/AES) แต่ยังไม่เขียน archive กลับ • YFT/YDR/YDD/YTD ยังไม่ถอดรหัสเป็นโมเดล</p></div>
     </section>
   </aside>
 </div>

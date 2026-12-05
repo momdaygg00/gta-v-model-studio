@@ -1,0 +1,46 @@
+// RPF7 reader + RSC7 resource info. No DOM; runs in browser and Node 18+.
+// Encryption: NONE/OPEN and AES (user-supplied 32-byte key). NG is detected but not supported.
+export const ENC={NONE:0,OPEN:0x4E45504F,AES:0x0FFFFFF9,NG:0x0FEFFFFF};
+const SB=new Uint8Array(256),ISB=new Uint8Array(256);
+(()=>{const rl=(q,n)=>((q<<n)|(q>>(8-n)))&255;let p=1,q=1;do{p=(p^((p<<1)&255)^(p&128?0x1B:0))&255;q^=q<<1;q^=q<<2;q^=q<<4;q&=255;if(q&128)q^=0x09;const x=q^rl(q,1)^rl(q,2)^rl(q,3)^rl(q,4);SB[p]=(x^0x63)&255;ISB[SB[p]]=p}while(p!==1);SB[0]=0x63;ISB[0x63]=0})();
+const gm=(a,b)=>{let r=0;while(b){if(b&1)r^=a;a=((a<<1)^(a&128?0x11B:0))&255;b>>=1}return r};
+const M9=new Uint8Array(256),M11=new Uint8Array(256),M13=new Uint8Array(256),M14=new Uint8Array(256);
+for(let i=0;i<256;i++){M9[i]=gm(i,9);M11[i]=gm(i,11);M13[i]=gm(i,13);M14[i]=gm(i,14)}
+function expandKey(key){const rk=new Uint8Array(240);rk.set(key);let rc=1;for(let i=8;i<60;i++){let t=rk.slice(4*(i-1),4*i);if(i%8===0){t=Uint8Array.of(SB[t[1]]^rc,SB[t[2]],SB[t[3]],SB[t[0]]);rc=gm(rc,2)}else if(i%8===4)t=t.map(b=>SB[b]);for(let j=0;j<4;j++)rk[4*i+j]=rk[4*(i-8)+j]^t[j]}return rk}
+export function aesDecrypt(data,key,rounds=1){if(key.length!==32)throw new Error('AES key ต้องยาว 32 ไบต์');const rk=expandKey(key),out=new Uint8Array(data),n=out.length&~15,s=new Uint8Array(16),t=new Uint8Array(16);
+for(let r=0;r<rounds;r++)for(let o=0;o<n;o+=16){for(let i=0;i<16;i++)s[i]=out[o+i]^rk[224+i];
+for(let rd=13;rd>=0;rd--){for(let c=0;c<4;c++)for(let r2=0;r2<4;r2++)t[4*((c+r2)%4)+r2]=s[4*c+r2];
+for(let i=0;i<16;i++)s[i]=ISB[t[i]]^rk[16*rd+i];
+if(rd>0)for(let c=0;c<4;c++){const a=s[4*c],b=s[4*c+1],d=s[4*c+2],e=s[4*c+3];s[4*c]=M14[a]^M11[b]^M13[d]^M9[e];s[4*c+1]=M9[a]^M14[b]^M11[d]^M13[e];s[4*c+2]=M13[a]^M9[b]^M14[d]^M11[e];s[4*c+3]=M11[a]^M13[b]^M9[d]^M14[e]}}
+out.set(s,o)}return out}
+export async function inflateRaw(u8){const st=new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate-raw'));return new Uint8Array(await new Response(st).arrayBuffer())}
+export const fromBytes=u8=>({size:u8.length,read:async(o,l)=>u8.subarray(o,o+l)});
+export const fromFile=f=>({size:f.size,read:async(o,l)=>new Uint8Array(await f.slice(o,o+l).arrayBuffer())});
+const u24=(b,o)=>b[o]|b[o+1]<<8|b[o+2]<<16, u32=(b,o)=>(b[o]|b[o+1]<<8|b[o+2]<<16|b[o+3]<<24)>>>0, u16=(b,o)=>b[o]|b[o+1]<<8;
+const cstr=(b,o)=>{let e=o;while(e<b.length&&b[e])e++;return new TextDecoder().decode(b.subarray(o,e))};
+const isRsc=b=>b.length>=16&&u32(b,0)===0x37435352;
+export async function openRpf(rd,{key}={}){
+ const h=await rd.read(0,16);if(h.length<16||u32(h,0)!==0x37465052)throw new Error('ไม่ใช่ไฟล์ RPF7 (magic ไม่ตรง)');
+ const count=u32(h,4),namesLen=u32(h,8),enc=u32(h,12);
+ if(enc===ENC.NG)throw new Error('RPF นี้ใช้เข้ารหัส NG — เวอร์ชันนี้ยังไม่รองรับ');
+ if(enc!==ENC.OPEN&&enc!==ENC.NONE&&enc!==ENC.AES)throw new Error('ไม่รู้จักชนิดการเข้ารหัส 0x'+enc.toString(16));
+ if(enc===ENC.AES&&!key)throw new Error('RPF นี้เข้ารหัส AES — ต้องนำเข้า AES key (32 ไบต์) ก่อน');
+ if(16+count*16+namesLen>rd.size||count>200000)throw new Error('ส่วนหัว RPF ไม่สมเหตุสมผล (ไฟล์เสียหรือ key ผิด)');
+ let toc=await rd.read(16,count*16+namesLen);if(enc===ENC.AES)toc=aesDecrypt(toc,key,16);
+ const names=toc.subarray(count*16),E=i=>toc.subarray(i*16,i*16+16);const list=[];
+ const walk=(idx,prefix,depth)=>{if(depth>32)return;const e=E(idx);const n=u32(e,12),first=u32(e,8);for(let i=first;i<first+n&&i<count;i++){const x=E(i),p4=u32(x,4);
+  if(p4===0x7FFFFF00){const name=cstr(names,u32(x,0));list.push({kind:'dir',name,path:prefix+name+'/',index:i});walk(i,prefix+name+'/',depth+1)}
+  else{const name=cstr(names,u16(x,0)),res=(p4&0x80000000)!==0;let size=u24(x,2),off=u24(x,5);
+   if(res)off&=0x7FFFFF;list.push({kind:res?'res':'bin',name,path:prefix+name,index:i,size,offset:off*512,usize:res?0:u32(x,8),enc:res?0:u32(x,12),sysFlags:res?u32(x,8):0,gfxFlags:res?u32(x,12):0})}}};
+ if(count>0)walk(0,'',0);
+ const api={encryption:enc,entries:list,files:list.filter(e=>e.kind!=='dir'),
+  async extract(e){let size=e.size;
+   if(e.kind==='res'&&size===0xFFFFFF){const b=await rd.read(e.offset,16);size=b[7]|b[14]<<8|b[5]<<16|(b[2]<<24>>>0)}
+   if(e.kind==='bin'){const stored=size||e.usize;let raw=await rd.read(e.offset,stored);if(e.enc&&enc===ENC.AES)raw=aesDecrypt(raw,key,16);return size?await inflateRaw(raw):raw}
+   let raw=await rd.read(e.offset,size);if(enc===ENC.AES&&!isRsc(raw))raw=aesDecrypt(raw,key,16);return raw}, // resource: RSC7 header + deflate, = standalone .ydr/.yft file
+  async openNested(e){return openRpf(fromBytes(await api.extract(e)),{key})}};
+ return api}
+// RSC7 flags -> page-based size (system = virtual, graphics = physical)
+export function flagsSize(f){const ss=f&15,t=((f>>27)&1)+(((f>>26)&1)<<1)+(((f>>25)&1)<<2)+(((f>>24)&1)<<3)+(((f>>17)&0x7F)<<4)+(((f>>11)&0x3F)<<5)+(((f>>7)&15)<<6)+(((f>>5)&3)<<7)+(((f>>4)&1)<<8);return(0x200<<ss)*t}
+export async function readResource(bytes){if(!isRsc(bytes))throw new Error('ไม่ใช่ RSC7');const version=u32(bytes,4),sys=u32(bytes,8),gfx=u32(bytes,12),data=await inflateRaw(bytes.subarray(16));
+ return{version,sysFlags:sys,gfxFlags:gfx,systemSize:flagsSize(sys),graphicsSize:flagsSize(gfx),data,system:data.subarray(0,flagsSize(sys)),graphics:data.subarray(flagsSize(sys))}}

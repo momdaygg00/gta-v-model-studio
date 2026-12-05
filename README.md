@@ -1,4 +1,13 @@
-# GTA V Model Studio — v0.2 prototype
+# GTA V Model Studio — v0.3 prototype
+
+## Added in v0.3
+- `rpf.js`: RPF7 reader — TOC/directory tree, extract binary + resource entries, deflate, AES-256 (16 rounds, user-supplied key), nested RPF, RSC7 header/flags/decompress
+- RPF tab: browse/filter files, open nested RPF, save any file out, show RSC7 info. AES key is imported by you (32-byte file or 64 hex chars), stored only in this browser's localStorage. No keys are bundled.
+- Tests: `node test/rpf.test.mjs` (Node 18+). AES is checked against OpenSSL. RPF layout is checked against a synthetic archive built from the same spec, NOT yet against a real GTA V .rpf.
+
+## Still NOT done
+- NG-encrypted RPF (throws a clear error), writing/repacking RPF
+- YDR/YFT/YDD/YTD geometry & texture decoding (needs a real sample to verify offsets)
 
 ## Added in v0.2
 - RPF file selection now runs a local header inspection: file size, first four-byte magic, and first 32 bytes as hex.
