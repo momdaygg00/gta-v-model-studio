@@ -1,4 +1,4 @@
-import {openRpf,fromFile,readResource,ENC} from './rpf.js';
+import {openRpf,fromFile,readResource,ENC,sniff,shifted} from './rpf.js';
 const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"']/g,'');
 const KEY='gtav-aes-key';let archive=null,stack=[],keyBytes=null;
 try{const k=localStorage.getItem(KEY);if(k)keyBytes=Uint8Array.from(k.match(/../g).map(h=>parseInt(h,16)))}catch{}
@@ -21,8 +21,13 @@ function render(){const box=$('#rpfList'),q=$('#rpfFilter').value.toLowerCase();
   if(e.kind==='res')act('ข้อมูล',async()=>{const r=await readResource(await archive.extract(e));say(`${e.name}: RSC7 v${r.version} • system ${kb(r.systemSize)} • graphics ${kb(r.graphicsSize)} • คลายแล้ว ${kb(r.data.length)} — ยังไม่แปลงเป็นโมเดล 3D`)});
   box.appendChild(row)}
  if(archive.files.length>rows.length&&!q)box.insertAdjacentHTML('beforeend',`<div class="muted">แสดง ${rows.length} จาก ${archive.files.length} — ใช้ช่องค้นหา</div>`)}
-export async function openRpfFile(file){document.querySelector('.tab[data-panel="rpf"]').click();stack=[];
- try{archive=await openRpf(fromFile(file),{key:keyBytes});const c={};archive.files.forEach(e=>{const x=e.name.split('.').pop().toLowerCase();c[x]=(c[x]||0)+1});
-  say(`${file.name}: ${archive.files.length} ไฟล์ • ${Object.entries(c).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([k,v])=>k+' '+v).join(', ')} • เข้ารหัส: ${archive.encryption===ENC.AES?'AES':'ไม่เข้ารหัส'}`);render()}
- catch(x){archive=null;render();say(x.message,true)}}
+export async function openRpfFile(file){document.querySelector('.tab[data-panel="rpf"]').click();stack=[];const rd=fromFile(file);
+ const ok=a=>{archive=a;const c={};a.files.forEach(e=>{const x=e.name.split('.').pop().toLowerCase();c[x]=(c[x]||0)+1});
+  say(`${file.name}: ${a.files.length} ไฟล์ • ${Object.entries(c).sort((x,y)=>y[1]-x[1]).slice(0,8).map(([k,v])=>k+' '+v).join(', ')} • เข้ารหัส: ${a.encryption===ENC.AES?'AES':'ไม่เข้ารหัส'}`);render()};
+ try{ok(await openRpf(rd,{key:keyBytes}))}
+ catch(x){archive=null;render();let d='';
+  try{const s=await sniff(rd);
+   if(s.rpf7At>0&&!/AES|NG/.test(x.message)){try{ok(await openRpf(shifted(rd,s.rpf7At),{key:keyBytes}));say($('#rpfStatus').textContent+` (พบ RPF7 ซ่อนที่ offset ${s.rpf7At})`);return}catch(y){x=y}}
+   d=`\nชนิดที่ตรวจพบ: ${s.kind}\nขนาด: ${s.size} ไบต์\nอักษรแรก: ${s.ascii}\n32 ไบต์แรก: ${s.hex}${s.rpf7At>0?'\nพบ RPF7 ที่ offset '+s.rpf7At:''}`}catch{}
+  say(x.message+d,true);$('#rpfStatus').style.whiteSpace='pre-wrap';$('#rpfStatus').style.wordBreak='break-all'}}
 $('#rpfUp').onclick=()=>{if(stack.length){archive=stack.pop();render();say('กลับไป RPF ชั้นนอก')}};

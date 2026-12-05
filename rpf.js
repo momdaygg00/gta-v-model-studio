@@ -44,3 +44,11 @@ export async function openRpf(rd,{key}={}){
 export function flagsSize(f){const ss=f&15,t=((f>>27)&1)+(((f>>26)&1)<<1)+(((f>>25)&1)<<2)+(((f>>24)&1)<<3)+(((f>>17)&0x7F)<<4)+(((f>>11)&0x3F)<<5)+(((f>>7)&15)<<6)+(((f>>5)&3)<<7)+(((f>>4)&1)<<8);return(0x200<<ss)*t}
 export async function readResource(bytes){if(!isRsc(bytes))throw new Error('ไม่ใช่ RSC7');const version=u32(bytes,4),sys=u32(bytes,8),gfx=u32(bytes,12),data=await inflateRaw(bytes.subarray(16));
  return{version,sysFlags:sys,gfxFlags:gfx,systemSize:flagsSize(sys),graphicsSize:flagsSize(gfx),data,system:data.subarray(0,flagsSize(sys)),graphics:data.subarray(flagsSize(sys))}}
+// Diagnose a file that is not a plain RPF7: identify the format and look for an RPF7 header at an offset (wrapper)
+export async function sniff(rd){const head=await rd.read(0,Math.min(rd.size,65536));const hex=[...head.subarray(0,32)].map(b=>b.toString(16).padStart(2,'0')).join(' ');
+ const ascii=[...head.subarray(0,8)].map(b=>b>=32&&b<127?String.fromCharCode(b):'.').join('');const m=u32(head,0);let kind='ไม่รู้จัก';
+ const sig={0x37465052:'RPF7 (GTA V)',0x38465052:'RPF8 (RDR2)',0x30465052:'RPF0',0x32465052:'RPF2',0x33465052:'RPF3 (GTA IV)',0x34465052:'RPF4',0x36465052:'RPF6 (RDR1/Max Payne 3)',0x04034B50:'ZIP',0x37435352:'RSC7 resource (ไฟล์ .yft/.ydr เดี่ยว ไม่ใช่ RPF)'};
+ if(sig[m])kind=sig[m];else if(head[0]===0x1f&&head[1]===0x8b)kind='GZIP';else if(head[0]===0x37&&head[1]===0x7a)kind='7-Zip';else if(head.every(b=>b===0))kind='ข้อมูลเป็นศูนย์ทั้งหมด (ไฟล์อาจยังโหลดจาก iCloud ไม่ครบ)';
+ let rpf7At=-1;for(let i=1;i+4<=head.length;i++)if(u32(head,i)===0x37465052){rpf7At=i;break}
+ return{size:rd.size,hex,ascii,kind,rpf7At}}
+export const shifted=(rd,off)=>({size:rd.size-off,read:(o,l)=>rd.read(o+off,l)});
