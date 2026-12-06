@@ -1,4 +1,4 @@
-const CACHE='gtav-model-studio-v060';
+const CACHE='gtav-model-studio-v070';
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(CACHE).then(c=>c.addAll(['./','./index.html','./styles.css','./app.js','./rpf.js','./project.js','./yft.js','./yft-view.js','./manifest.webmanifest'])))});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==CACHE).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 // network-first: always fetch the newest files when online, fall back to cache offline

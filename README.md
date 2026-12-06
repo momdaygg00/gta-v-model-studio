@@ -1,3 +1,11 @@
+# v0.7.0 — Momday
+- Renamed to Momday, blue theme, new layout (floating tool dock, 4 viewports, side panel).
+- Tap a part: popup with editable name, colour palette, move/rotate/scale, image decal, hide, delete (delete is undoable).
+- "➕ อะไหล่": add/remove extra .yft from the RPF (mods such as engine_1, frame_1, forksl_1, swingarm_1 are separate files and are NOT auto-loaded) or from local files (.yft/.glb/.obj/.stl). Parts are grouped per file in the Scene tab.
+- Colour tab: palette + custom colour, apply to part / group / whole vehicle, roughness/metalness, image decal using the part's UVs.
+- Tests: `DLC=dlc.rpf node test/mods.test.mjs` (all 7 YFTs in the sample dlc.rpf parse; vertices match their bounds).
+- Not done: real game colours/textures (.ytd + shader mapping), real part names, writing edits back into YFT. UI not run in a real browser by the author.
+
 # v0.6.0 — landscape Dex-style UI
 - Landscape layout: left tool bar (Select/Move/Rotate/Scale/Hide/Material), 4 viewports (Perspective + Top/Front/Left) on one canvas, right panel (Scene/Transform/Material/Files/Save). ⤢ maximises a viewport; "มุมมอง" toggles 4 views / 1 view.
 - Fixed: the start overlay used display:flex and ignored the `hidden` attribute, so it covered the model (bug in v0.5.0). `[hidden]{display:none!important}` added.
