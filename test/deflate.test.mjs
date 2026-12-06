@@ -1,0 +1,6 @@
+import {inflateRawSync,deflateRawSync} from 'node:zlib';import {randomBytes} from 'node:crypto';import {readFileSync} from 'node:fs';import assert from 'node:assert/strict';import {deflateJS,inflateJS} from '../rpf.js';
+const cases=[Buffer.alloc(0),Buffer.from('a'),Buffer.from('abcabcabcabc'),randomBytes(70000),Buffer.alloc(300000,7),Buffer.from('hello hello hello world '.repeat(8000)),Buffer.concat([randomBytes(5000),Buffer.alloc(9000,1),randomBytes(300),Buffer.alloc(70000)])];
+for(const [i,b] of cases.entries()){const z=deflateJS(new Uint8Array(b));assert.deepEqual(Buffer.from(inflateRawSync(z)),b,'zlib inflate case '+i);assert.deepEqual(Buffer.from(inflateJS(z,b.length)),b,'inflateJS case '+i)}
+console.log('ok deflateJS: zlib และ inflateJS อ่านกลับได้ตรง ('+cases.length+' กรณี)');
+if(process.env.YFT){const {readResource}=await import('../rpf.js');const d=(await readResource(new Uint8Array(readFileSync(process.env.YFT)))).data;let t=Date.now();const z=deflateJS(d);const dt=Date.now()-t;
+ assert.equal(Buffer.compare(Buffer.from(inflateRawSync(z)),Buffer.from(d)),0);console.log('ok deflateJS กับ YFT จริง',d.length,'→',z.length,'ไบต์ ('+(z.length/d.length*100).toFixed(1)+'%) ใช้',dt,'ms | zlib ระดับ 6 =',deflateRawSync(d).length)}
