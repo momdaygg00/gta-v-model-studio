@@ -51,11 +51,11 @@ function frameAll(){const b=new THREE.Box3().setFromObject(world);if(b.isEmpty()
 // ---------- helpers on parts ----------
 const parts=()=>{const a=[];world.traverse(o=>{if(o.isMesh)a.push(o)});return a};
 const rootOf=m=>{let p=m;while(p.parent&&p.parent!==world)p=p.parent;return p};
-const nameOf=m=>m.userData.label||((rootOf(m).name||'').replace(/\.\w+$/,'')+' · '+m.name);
+const nameOf=m=>m.userData.label||((rootOf(m).name||'').replace(/\.\w+$/,'')+' · '+m.name+(m.userData.tex?' ['+m.userData.tex+']':''));
 const PAL=['#ef4444','#f97316','#facc15','#22c55e','#14b8a6','#3b82f6','#6366f1','#a855f7','#ec4899','#ffffff','#9ca3af','#111827'];
 function palette(el,cb){PAL.forEach(c=>{const b=document.createElement('button');b.style.background=c;b.setAttribute('aria-label',c);b.onclick=()=>cb(c);el.appendChild(b)})}
 const targets=()=>{if(!sel)return[];const g=$('#target .on').dataset.g;return g==='all'?parts():g==='group'?parts().filter(m=>rootOf(m)===rootOf(sel)):[sel]};
-function paint(c,list=targets()){if(!list.length)return toast('แตะเลือกชิ้นส่วนก่อน');list.forEach(m=>m.material.color.set(c));$('#color').value=c;inv()}
+function paint(c,list=targets()){if(!list.length)return toast('แตะเลือกชิ้นส่วนก่อน');list.forEach(m=>{m.material.map=null;m.material.color.set(c);m.material.needsUpdate=true});$('#color').value=c;inv()}
 palette($('#pal'),c=>paint(c));palette($('#popPal'),c=>paint(c,[sel]));$('#color').oninput=e=>paint(e.target.value);
 $$('#target button').forEach(b=>b.onclick=()=>$$('#target button').forEach(x=>x.classList.toggle('on',x===b)));
 $('#rough').oninput=e=>{targets().forEach(m=>m.material.roughness=+e.target.value);inv()};$('#metal').oninput=e=>{targets().forEach(m=>m.material.metalness=+e.target.value);inv()};
@@ -63,7 +63,7 @@ $('#rough').oninput=e=>{targets().forEach(m=>m.material.roughness=+e.target.valu
 let imgTargets=[];const askImg=l=>{if(!sel)return toast('แตะเลือกชิ้นส่วนก่อน');imgTargets=l;$('#imgIn').click()};$('#imgBtn').onclick=()=>askImg(targets());$('#popImg').onclick=()=>askImg([sel]);
 $('#imgIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;await guard('กำลังใส่ลาย…',async()=>{const url=URL.createObjectURL(f),tex=await new THREE.TextureLoader().loadAsync(url);tex.flipY=false;tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(+$('#rep').value,+$('#rep').value);
  imgTargets.forEach(m=>{m.material.map=tex;m.material.color.set(0xffffff);m.material.needsUpdate=true});inv();status(`ใส่ลาย ${f.name} บน ${imgTargets.length} ชิ้น`)})};
-$('#imgDel').onclick=()=>{targets().forEach(m=>{m.material.map=null;m.material.needsUpdate=true});inv()};$('#rep').oninput=e=>{targets().forEach(m=>m.material.map?.repeat.set(+e.target.value,+e.target.value));inv()};
+$('#imgDel').onclick=()=>{targets().forEach(m=>{m.material.map=m.userData.gameMap||null;m.material.needsUpdate=true});inv()};$('#texBack').onclick=()=>{if(!sel)return toast('แตะเลือกชิ้นส่วนก่อน');targets().forEach(m=>{if(m.userData.gameMap){m.material.map=m.userData.gameMap;m.material.color.set(0xffffff);m.material.needsUpdate=true}});inv()};$('#rep').oninput=e=>{targets().forEach(m=>m.material.map?.repeat.set(+e.target.value,+e.target.value));inv()};
 // ---------- viewport interaction ----------
 const ray=new THREE.Raycaster(),pt=new THREE.Vector2();
 const ndc=(v,e)=>{const r=v.el.getBoundingClientRect();pt.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(pt,v.cam)};
@@ -115,8 +115,9 @@ async function makeRoot(file,buf){const x=file.name.split('.').pop().toLowerCase
  if(x==='glb'||x==='gltf')o=(await new GLTFLoader().parseAsync(buf,'')).scene;else if(x==='obj')o=new OBJLoader().parse(new TextDecoder().decode(buf));
  else if(x==='stl')o=new THREE.Mesh(new STLLoader().parse(buf),new THREE.MeshStandardMaterial({color:0xb7bfd2}));else throw new Error('ไม่รองรับไฟล์ .'+x);
  const g=new THREE.Group();g.name=file.name;g.add(o);return g}
-async function yftFromRpf(key){const {root}=await buildYft(await project.extract(key),key.split('>').pop());return root}
-async function loadMain(key){await guard('กำลังแปลงโมเดล…',async()=>{status('กำลังอ่าน '+key.split('>').pop()+' …');const root=await yftFromRpf(key);clearWorld();mainKey=key;attach(root,key);$('#title').textContent=project.name+' › '+root.name;setTool('select');frameAll();ptab('scene');status('โหลดแล้ว: '+$('#sub').textContent)})}
+async function yftFromRpf(key){const bytes=await project.extract(key);let tp=null;try{status('กำลังอ่านพื้นผิว (.ytd)…');tp=await project.textureProvider(key)}catch(e){console.warn(e)}
+ const {root,stats}=await buildYft(bytes,key.split('>').pop(),tp);root.userData.tex=stats.textures;return root}
+async function loadMain(key){await guard('กำลังแปลงโมเดล…',async()=>{status('กำลังอ่าน '+key.split('>').pop()+' …');const root=await yftFromRpf(key);clearWorld();mainKey=key;attach(root,key);$('#title').textContent=project.name+' › '+root.name;setTool('select');frameAll();ptab('scene');status('โหลดแล้ว: '+$('#sub').textContent+' • พื้นผิวจากเกม '+(root.userData.tex||0)+' แบบ')})}
 async function toggleModel(key){if(loaded.has(key))return removeRoot(loaded.get(key));await guard('กำลังเพิ่มอะไหล่…',async()=>{const root=await yftFromRpf(key);attach(root,key);if(world.children.length===1)frameAll();status('เพิ่ม '+root.name+' แล้ว')});renderFiles();renderAdd()}
 async function addLocal(file){await guard('กำลังเพิ่มไฟล์…',async()=>{const root=await makeRoot(file,await file.arrayBuffer());attach(root,'local:'+file.name+':'+Date.now());if(world.children.length===1)frameAll();status('เพิ่ม '+file.name+' แล้ว')})}
 async function openAny(file){const x=file.name.split('.').pop().toLowerCase();

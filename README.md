@@ -1,3 +1,9 @@
+# v0.9.0 — game textures
+- `ytd.js`: reads .ytd texture dictionaries (A8R8G8B8, A8, DXT1/3/5; level 0). `yft.js` now resolves shader -> DiffuseSampler texture name per part; `project.textureProvider` finds the texture in the .ytd files of the opened RPF. Verified on the sample dlc.rpf: 95/95 parts of the bike resolve to a decodable texture, decoded images checked by eye.
+- Parts are labelled with their texture name, e.g. "wave125s_mds · part_12 [hh]". Painting a part replaces its game texture; "↺ คืนพื้นผิวจากเกม" restores it.
+- Tests: `DLC=dlc.rpf node test/ytd.test.mjs`
+- Not done: normal/spec/dirt maps, transparency, NG/BC7/ATI formats, writing textures back, mipmaps from file (GPU mipmaps used). UI still not run in a real browser by the author.
+
 # v0.8.0 — deletions are saved into dlc.rpf
 - 🗑 delete on a part is written into the .yft when you press Save: every index of that geometry becomes 0 (degenerate, invisible triangles); sizes/pointers/flags untouched. The paired `_hi.yft` is edited too when it has the same part count. Undo before saving restores the original (file stays byte-identical to the source when nothing is deleted).
 - `edit.js` (deleteGeoms), `project.js` (applyDeletions, derived files), `rpf.js` (deflateRaw: native CompressionStream or pure-JS LZ77+dynamic Huffman; 25 MB YFT -> 13.4 MB).
