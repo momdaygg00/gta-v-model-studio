@@ -5,23 +5,32 @@
 <title>GTA V Model Studio</title><link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="styles.css">
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 </head><body>
-<header id="top"><div><b id="title">GTA V Model Studio</b><small id="sub">v0.5.0 • เปิดไฟล์เพื่อเริ่ม</small></div><button id="openBtn" class="pill">เปิดไฟล์</button></header>
-<main id="stage"><canvas id="cv"></canvas>
- <div id="viewBtns"><button data-v="persp">3D</button><button data-v="top">บน</button><button data-v="front">หน้า</button><button data-v="side">ข้าง</button><button id="frameBtn">⌖</button></div>
- <div id="start"><h1>เปิดไฟล์รถ GTA V</h1><p>เลือก <b>dlc.rpf</b> แล้วแอปจะหารถและแสดงให้อัตโนมัติ</p><button id="startBtn" class="big">เลือกไฟล์</button><small>รองรับ .rpf .yft .glb .gltf .obj .stl</small></div>
- <div id="busy" hidden><div class="spin"></div><span id="busyTxt">กำลังทำงาน…</span></div><div id="toast"></div></main>
-<section id="sheet"><div id="grab"></div>
- <div class="pane" id="p-files"><div id="models"></div><input id="q" type="search" placeholder="ค้นหาไฟล์ใน RPF"><div id="crumb"></div><div id="list"></div><button id="keyBtn">นำเข้า AES key (เฉพาะ RPF ที่เข้ารหัส)</button></div>
- <div class="pane" id="p-parts" hidden><div class="row"><button id="showAll">แสดงทั้งหมด</button><button id="hideAll">ซ่อนทั้งหมด</button></div><input id="pq" type="search" placeholder="ค้นหาชิ้นส่วน"><div id="parts"></div></div>
- <div class="pane" id="p-edit" hidden><div id="selName" class="muted">แตะชิ้นส่วนในภาพเพื่อเลือก</div>
-  <div class="seg" id="modes"><button data-m="translate" class="on">ย้าย</button><button data-m="rotate">หมุน</button><button data-m="scale">ขนาด</button></div>
-  <div class="row"><button id="undo">↶ ย้อนกลับ</button><button id="redo">↷ ทำซ้ำ</button><button id="reset">รีเซ็ต</button></div>
-  <label class="fld">สี <input type="color" id="color" value="#b7bfd2"></label>
-  <label class="fld">ความมัน <input type="range" id="rough" min="0" max="1" step=".05" value=".55"></label>
-  <label class="fld">โลหะ <input type="range" id="metal" min="0" max="1" step=".05" value=".25"></label></div>
- <div class="pane" id="p-out" hidden><button id="saveRpf" class="big">บันทึกเป็น dlc.rpf</button><div id="editInfo" class="muted"></div><button id="saveGlb">ส่งออก GLB</button>
-  <p class="note">หมายเหตุ: ตอนนี้การย้าย/หมุน/สี ใช้ดูในแอปเท่านั้น ยังไม่เขียนกลับเข้า YFT ส่วน dlc.rpf จะบันทึกไฟล์ที่คุณ “แทนที่” ไว้ในแท็บไฟล์</p></div>
-</section>
-<nav id="tabs"><button data-t="files" class="on">ไฟล์</button><button data-t="parts">ชิ้นส่วน</button><button data-t="edit">แก้ไข</button><button data-t="out">ส่งออก</button></nav>
+<header id="top">
+ <div class="brand"><span class="logo">3D</span><div><b id="title">GTA V Model Studio</b><small id="sub">v0.6.0</small></div></div>
+ <button id="openBtn" class="pill">📂 เปิดไฟล์</button><button id="undo">↶ Undo</button><button id="redo">↷ Redo</button>
+ <div class="chips"><button class="on">Object</button><button class="soon">Polygon</button><button class="soon">Vertex</button></div>
+ <button id="hideSel">ซ่อนชิ้น</button><button id="layoutBtn">⊞ มุมมอง</button><button id="expBtn" class="pill">บันทึก</button>
+</header>
+<main>
+ <aside id="tools"><button data-m="select" class="on"><i>➤</i>เลือก</button><button data-m="translate"><i>✥</i>Move</button><button data-m="rotate"><i>⟳</i>Rotate</button><button data-m="scale"><i>⤢</i>Scale</button><button id="delBtn"><i>🗑</i>ซ่อน</button><button id="matBtn"><i>🎨</i>Material</button></aside>
+ <section id="views"><canvas id="cv"></canvas>
+  <div class="vp act" data-v="persp"><span class="lbl">Perspective</span><button class="exp">⤢</button></div>
+  <div class="vp" data-v="top"><span class="lbl">Top</span><button class="exp">⤢</button></div>
+  <div class="vp" data-v="front"><span class="lbl">Front</span><button class="exp">⤢</button></div>
+  <div class="vp" data-v="left"><span class="lbl">Left</span><button class="exp">⤢</button></div>
+  <div id="start"><div class="car">🏍️</div><h1>ยังไม่มีโมเดล</h1><p>เปิด <b>dlc.rpf</b> หรือไฟล์ .yft / .glb / .obj / .stl</p><button id="startBtn" class="pill big">📂 เปิดไฟล์…</button><div id="startErr"></div></div>
+  <div id="busy" hidden><div class="spin"></div><span id="busyTxt">กำลังทำงาน…</span></div><div id="toast"></div></section>
+ <aside id="panel"><div id="ptabs"><button data-t="scene" class="on">Scene</button><button data-t="xf">Transform</button><button data-t="mat">Material</button><button data-t="files">ไฟล์</button><button data-t="out">บันทึก</button></div>
+  <div class="pbody">
+   <div class="pane" id="p-scene"><div class="row"><button id="showAll">แสดงทั้งหมด</button><button id="hideAll">ซ่อนทั้งหมด</button></div><input id="pq" type="search" placeholder="ค้นหาชิ้นส่วน"><div id="parts"></div></div>
+   <div class="pane" id="p-xf" hidden><div id="selName" class="muted">ยังไม่ได้เลือกชิ้นส่วน</div><div id="xfGrid"></div><div class="row"><button id="reset">รีเซ็ตชิ้นนี้</button></div></div>
+   <div class="pane" id="p-mat" hidden><div id="selName2" class="muted">ยังไม่ได้เลือกชิ้นส่วน</div>
+    <label class="fld">สี <input type="color" id="color" value="#b7bfd2"></label><label class="fld">ความมัน <input type="range" id="rough" min="0" max="1" step=".05" value=".55"></label><label class="fld">โลหะ <input type="range" id="metal" min="0" max="1" step=".05" value=".25"></label><p class="note">พื้นผิว (.ytd) ยังไม่รองรับ</p></div>
+   <div class="pane" id="p-files" hidden><div id="models"></div><input id="q" type="search" placeholder="ค้นหาไฟล์ใน RPF"><div id="crumb"></div><div id="list"></div><button id="keyBtn">นำเข้า AES key (RPF ที่เข้ารหัส)</button><div id="errlog"></div></div>
+   <div class="pane" id="p-out" hidden><button id="saveRpf" class="pill big">บันทึกเป็น dlc.rpf</button><div id="editInfo" class="muted"></div><button id="saveGlb">ส่งออก GLB</button><p class="note">การย้าย/หมุน/สี ใช้ดูในแอปเท่านั้น ยังไม่เขียนกลับเข้า YFT dlc.rpf จะบันทึกไฟล์ที่ “แทนที่” ไว้ในแท็บไฟล์</p></div>
+  </div></aside>
+</main>
+<footer id="status"><span id="stTxt">พร้อม</span><span id="hint">แตะ: เลือกชิ้น • 1 นิ้ว: หมุน/ย้าย • 2 นิ้ว: เลื่อน/ซูม</span></footer>
+<div id="rot" onclick="this.remove()">↻ หมุนเครื่องเป็นแนวนอนเพื่อใช้งานเต็มจอ (แตะเพื่อปิด)</div>
 <input id="fileIn" type="file" hidden><input id="replIn" type="file" hidden><input id="keyIn" type="file" hidden>
 <script type="module" src="app.js"></script></body></html>

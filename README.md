@@ -1,3 +1,11 @@
+# v0.6.0 — landscape Dex-style UI
+- Landscape layout: left tool bar (Select/Move/Rotate/Scale/Hide/Material), 4 viewports (Perspective + Top/Front/Left) on one canvas, right panel (Scene/Transform/Material/Files/Save). ⤢ maximises a viewport; "มุมมอง" toggles 4 views / 1 view.
+- Fixed: the start overlay used display:flex and ignored the `hidden` attribute, so it covered the model (bug in v0.5.0). `[hidden]{display:none!important}` added.
+- Added pure-JS inflate fallback (browsers without DecompressionStream('deflate-raw')). Errors are now shown permanently in the status bar and the Files tab.
+- Move in Top/Front/Left: 1 finger drag on the selected part. Transform tab: numeric position/rotation/scale. Not saved into YFT yet.
+- Tests: `YFT=file.yft node test/inflate.test.mjs`
+- Not verified: the UI has never been run in a real browser by the author (no browser/three.js available in the build sandbox).
+
 # v0.5.0 — new mobile UI
 - Whole UI rewritten: full-screen viewport + bottom sheet with 4 tabs (ไฟล์ / ชิ้นส่วน / แก้ไข / ส่งออก). Opening a .rpf scans nested RPFs, lists every .yft and opens the first car automatically.
 - Save as dlc.rpf (`rpf.js` buildRpf/exportArchive, `project.js`): unedited archive is written back byte-identical to the original (verified on a real 38 MB dlc.rpf). Files you "replace" in the Files tab (also inside nested RPFs) are written into the new dlc.rpf. Output is unencrypted (NONE/OPEN).

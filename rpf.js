@@ -13,7 +13,27 @@ for(let rd=13;rd>=0;rd--){for(let c=0;c<4;c++)for(let r2=0;r2<4;r2++)t[4*((c+r2)
 for(let i=0;i<16;i++)s[i]=ISB[t[i]]^rk[16*rd+i];
 if(rd>0)for(let c=0;c<4;c++){const a=s[4*c],b=s[4*c+1],d=s[4*c+2],e=s[4*c+3];s[4*c]=M14[a]^M11[b]^M13[d]^M9[e];s[4*c+1]=M9[a]^M14[b]^M11[d]^M13[e];s[4*c+2]=M13[a]^M9[b]^M14[d]^M11[e];s[4*c+3]=M11[a]^M13[b]^M9[d]^M14[e]}}
 out.set(s,o)}return out}
-export async function inflateRaw(u8){const st=new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate-raw'));return new Uint8Array(await new Response(st).arrayBuffer())}
+// Pure-JS inflate (fallback for browsers without DecompressionStream('deflate-raw'); needs the exact output size)
+export function inflateJS(src,outSize){const dest=new Uint8Array(outSize),T=()=>({t:new Uint16Array(16),r:new Uint16Array(288)});
+ const lt=T(),dt=T(),ct=T(),flt=T(),fdt=T(),lens=new Uint8Array(320),offs=new Uint16Array(16),lb=new Uint8Array(30),lbase=new Uint16Array(30),db=new Uint8Array(30),dbase=new Uint16Array(30);
+ const bb=(bits,base,delta,first)=>{let i,sum;for(i=0;i<delta;++i)bits[i]=0;for(i=0;i<30-delta;++i)bits[i+delta]=i/delta|0;for(sum=first,i=0;i<30;++i){base[i]=sum;sum+=1<<bits[i]}};
+ bb(lb,lbase,4,3);bb(db,dbase,2,1);lb[28]=0;lbase[28]=258;
+ for(let i=0;i<7;++i)flt.t[i]=0;flt.t[7]=24;flt.t[8]=152;flt.t[9]=112;for(let i=0;i<24;++i)flt.r[i]=256+i;for(let i=0;i<144;++i)flt.r[24+i]=i;for(let i=0;i<8;++i)flt.r[168+i]=280+i;for(let i=0;i<112;++i)flt.r[176+i]=144+i;for(let i=0;i<5;++i)fdt.t[i]=0;fdt.t[5]=32;for(let i=0;i<32;++i)fdt.r[i]=i;
+ const build=(t,L,off,num)=>{let i,sum;for(i=0;i<16;++i)t.t[i]=0;for(i=0;i<num;++i)t.t[L[off+i]]++;t.t[0]=0;for(sum=0,i=0;i<16;++i){offs[i]=sum;sum+=t.t[i]}for(i=0;i<num;++i)if(L[off+i])t.r[offs[L[off+i]]++]=i};
+ let si=0,tag=0,bc=0,dl=0;
+ const getbit=()=>{if(!bc--){tag=src[si++];bc=7}const b=tag&1;tag>>>=1;return b};
+ const bits=(n,base)=>{if(!n)return base;while(bc<24){tag|=src[si++]<<bc;bc+=8}const v=tag&(0xffff>>>(16-n));tag>>>=n;bc-=n;return v+base};
+ const sym=t=>{while(bc<24){tag|=src[si++]<<bc;bc+=8}let sum=0,cur=0,len=0,tg=tag;do{cur=2*cur+(tg&1);tg>>>=1;++len;sum+=t.t[len];cur-=t.t[len]}while(cur>=0);tag>>>=len;bc-=len;return t.r[sum+cur]};
+ const ci=[16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15];
+ const trees=()=>{const hlit=bits(5,257),hdist=bits(5,1),hclen=bits(4,4);let i,num,len;for(i=0;i<19;++i)lens[i]=0;for(i=0;i<hclen;++i)lens[ci[i]]=bits(3,0);build(ct,lens,0,19);
+  for(num=0;num<hlit+hdist;){const s=sym(ct);if(s===16){const p=lens[num-1];for(len=bits(2,3);len;--len)lens[num++]=p}else if(s===17){for(len=bits(3,3);len;--len)lens[num++]=0}else if(s===18){for(len=bits(7,11);len;--len)lens[num++]=0}else lens[num++]=s}
+  build(lt,lens,0,hlit);build(dt,lens,hlit,hdist)};
+ const block=(l,d)=>{for(;;){let s=sym(l);if(s===256)return;if(s<256)dest[dl++]=s;else{s-=257;const len=bits(lb[s],lbase[s]),di=sym(d),off=dl-bits(db[di],dbase[di]);for(let i=off;i<off+len;++i)dest[dl++]=dest[i]}}};
+ let fin;do{fin=getbit();const type=bits(2,0);
+  if(type===0){while(bc>8){si--;bc-=8}const len=src[si]|src[si+1]<<8;si+=4;for(let i=0;i<len;++i)dest[dl++]=src[si++];bc=0;tag=0}
+  else if(type===1)block(flt,fdt);else if(type===2){trees();block(lt,dt)}else throw new Error('inflate: block ผิดรูปแบบ')}while(!fin);
+ if(dl!==outSize)throw new Error(`inflate: ขนาดไม่ตรง ${dl} ≠ ${outSize}`);return dest}
+export async function inflateRaw(u8,outSize){try{if(typeof DecompressionStream!=='function')throw 0;const st=new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate-raw'));return new Uint8Array(await new Response(st).arrayBuffer())}catch{if(!outSize)throw new Error('เบราว์เซอร์ไม่รองรับการคลายบีบอัด');return inflateJS(u8,outSize)}}
 export const slice=(rd,off,len)=>({size:len,read:(o,l)=>rd.read(off+o,Math.min(l,len-o))});
 export const fromBytes=u8=>({size:u8.length,read:async(o,l)=>u8.subarray(o,o+l)});
 export const fromFile=f=>({size:f.size,read:async(o,l)=>new Uint8Array(await f.slice(o,o+l).arrayBuffer())});
@@ -37,7 +57,7 @@ export async function openRpf(rd,{key}={}){
  const api={encryption:enc,entries:list,files:list.filter(e=>e.kind!=='dir'),
   async extract(e){let size=e.size;
    if(e.kind==='res'&&size===0xFFFFFF){const b=await rd.read(e.offset,16);size=b[7]|b[14]<<8|b[5]<<16|(b[2]<<24>>>0)}
-   if(e.kind==='bin'){const stored=size||e.usize;let raw=await rd.read(e.offset,stored);if(e.enc&&enc===ENC.AES)raw=aesDecrypt(raw,key,16);return size?await inflateRaw(raw):raw}
+   if(e.kind==='bin'){const stored=size||e.usize;let raw=await rd.read(e.offset,stored);if(e.enc&&enc===ENC.AES)raw=aesDecrypt(raw,key,16);return size?await inflateRaw(raw,e.usize):raw}
    let raw=await rd.read(e.offset,size);if(enc===ENC.AES&&!isRsc(raw))raw=aesDecrypt(raw,key,16);return raw}, // resource: RSC7 header + deflate, = standalone .ydr/.yft file
   async rawItem(e){let size=e.size;if(e.kind==='res'&&size===0xFFFFFF){const b=await rd.read(e.offset,16);size=b[7]|b[14]<<8|b[5]<<16|(b[2]<<24>>>0)}
    if(e.kind==='bin'){let raw=await rd.read(e.offset,size||e.usize);if(e.enc&&enc===ENC.AES)raw=aesDecrypt(raw,key,16);return{path:e.path,kind:'bin',stored:raw,size,usize:e.usize}}
@@ -46,7 +66,7 @@ export async function openRpf(rd,{key}={}){
  return api}
 // RSC7 flags -> page-based size (system = virtual, graphics = physical)
 export function flagsSize(f){const ss=f&15,t=((f>>27)&1)+(((f>>26)&1)<<1)+(((f>>25)&1)<<2)+(((f>>24)&1)<<3)+(((f>>17)&0x7F)<<4)+(((f>>11)&0x3F)<<5)+(((f>>7)&15)<<6)+(((f>>5)&3)<<7)+(((f>>4)&1)<<8);return(0x200<<ss)*t}
-export async function readResource(bytes){if(!isRsc(bytes))throw new Error('ไม่ใช่ RSC7');const version=u32(bytes,4),sys=u32(bytes,8),gfx=u32(bytes,12),data=await inflateRaw(bytes.subarray(16));
+export async function readResource(bytes){if(!isRsc(bytes))throw new Error('ไม่ใช่ RSC7');const version=u32(bytes,4),sys=u32(bytes,8),gfx=u32(bytes,12),data=await inflateRaw(bytes.subarray(16),flagsSize(sys)+flagsSize(gfx));
  return{version,sysFlags:sys,gfxFlags:gfx,systemSize:flagsSize(sys),graphicsSize:flagsSize(gfx),data,system:data.subarray(0,flagsSize(sys)),graphics:data.subarray(flagsSize(sys))}}
 // Diagnose a file that is not a plain RPF7: identify the format and look for an RPF7 header at an offset (wrapper)
 export async function sniff(rd){const head=await rd.read(0,Math.min(rd.size,65536));const hex=[...head.subarray(0,32)].map(b=>b.toString(16).padStart(2,'0')).join(' ');
