@@ -6,7 +6,7 @@
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 </head><body>
 <header id="top">
- <div class="brand"><span class="logo">M</span><div><b>Momday</b><small id="sub">v0.7.0</small></div></div><span id="title">ยังไม่มีไฟล์</span>
+ <div class="brand"><span class="logo">M</span><div><b>Momday</b><small id="sub">v0.8.0</small></div></div><span id="title">ยังไม่มีไฟล์</span>
  <div class="acts"><button id="openBtn" class="pill">📂 เปิด</button><button id="addBtn" class="pill2">➕ อะไหล่</button><button id="undo">↶</button><button id="redo">↷</button><button id="layoutBtn">⊞</button><button id="expBtn" class="pill">💾 บันทึก</button></div>
 </header>
 <main>
@@ -32,7 +32,7 @@
     <h3>ลายรูปภาพ</h3><div class="row"><button id="imgBtn">🖼 เลือกรูป</button><button id="imgDel">ลบลาย</button></div><label class="fld">ซ้ำลาย <input type="range" id="rep" min="1" max="10" step="1" value="1"></label>
     <p class="note">สีและลายจากเกมจริง (.ytd) ยังไม่รองรับ ตอนนี้ระบายสีเองและใส่รูปทับได้</p></div>
    <div class="pane" id="p-files" hidden><div id="models"></div><input id="q" type="search" placeholder="ค้นหาไฟล์ใน RPF"><div id="crumb"></div><div id="list"></div><button id="keyBtn">นำเข้า AES key (RPF ที่เข้ารหัส)</button><div id="errlog"></div></div>
-   <div class="pane" id="p-out" hidden><button id="saveRpf" class="pill big">บันทึกเป็น dlc.rpf</button><div id="editInfo" class="muted"></div><button id="saveGlb">ส่งออก GLB</button><p class="note">การย้าย/หมุน/สี/ลาย ใช้ดูในแอปเท่านั้น ยังไม่เขียนกลับเข้า YFT dlc.rpf จะบันทึกไฟล์ที่ “แทนที่” ไว้ในแท็บไฟล์</p></div>
+   <div class="pane" id="p-out" hidden><button id="saveRpf" class="pill big">บันทึกเป็น dlc.rpf</button><div id="editInfo" class="muted"></div><button id="saveGlb">ส่งออก GLB</button><p class="note">การลบชิ้นส่วน (🗑) จะถูกเขียนลงไฟล์ตอนกดบันทึก ส่วนการย้าย/หมุน/ขนาด/สี/ลาย ใช้ดูในแอปเท่านั้น ยังไม่เขียนลงไฟล์ ไฟล์ที่ “แทนที่” ในแท็บไฟล์ก็ถูกบันทึกด้วย</p></div>
   </div></aside>
 </main>
 <footer id="status"><span id="stTxt">พร้อม</span><span id="hint"></span></footer>

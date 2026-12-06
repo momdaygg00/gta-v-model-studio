@@ -1,3 +1,10 @@
+# v0.8.0 — deletions are saved into dlc.rpf
+- 🗑 delete on a part is written into the .yft when you press Save: every index of that geometry becomes 0 (degenerate, invisible triangles); sizes/pointers/flags untouched. The paired `_hi.yft` is edited too when it has the same part count. Undo before saving restores the original (file stays byte-identical to the source when nothing is deleted).
+- `edit.js` (deleteGeoms), `project.js` (applyDeletions, derived files), `rpf.js` (deflateRaw: native CompressionStream or pure-JS LZ77+dynamic Huffman; 25 MB YFT -> 13.4 MB).
+- Tests: `DLC=dlc.rpf node test/delete.test.mjs`, `YFT=file.yft node test/deflate.test.mjs`
+- Verified only by re-reading the saved dlc.rpf with this project's own reader. NOT tested inside GTA V. Keep a backup of the original dlc.rpf.
+- Only the high LOD is edited (the sample files only have high). Move/rotate/scale/colour/decal are still view-only.
+
 # v0.7.0 — Momday
 - Renamed to Momday, blue theme, new layout (floating tool dock, 4 viewports, side panel).
 - Tap a part: popup with editable name, colour palette, move/rotate/scale, image decal, hide, delete (delete is undoable).

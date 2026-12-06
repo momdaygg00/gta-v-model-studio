@@ -1,5 +1,5 @@
-const CACHE='gtav-model-studio-v070';
-self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(CACHE).then(c=>c.addAll(['./','./index.html','./styles.css','./app.js','./rpf.js','./project.js','./yft.js','./yft-view.js','./manifest.webmanifest'])))});
+const CACHE='gtav-model-studio-v080';
+self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(CACHE).then(c=>c.addAll(['./','./index.html','./styles.css','./app.js','./rpf.js','./project.js','./edit.js','./yft.js','./yft-view.js','./manifest.webmanifest'])))});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==CACHE).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 // network-first: always fetch the newest files when online, fall back to cache offline
 self.addEventListener('fetch',e=>{if(e.request.method!=='GET'||new URL(e.request.url).origin!==location.origin)return;

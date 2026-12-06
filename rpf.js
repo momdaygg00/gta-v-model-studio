@@ -104,3 +104,37 @@ export async function exportArchive(arc,edits=new Map(),prefix=''){const items=[
   else if(edits.has(key))items.push(asItem(e.path,edits.get(key)));else items.push(await arc.rawItem(e))}
  for(const k of keys)if(k.startsWith(prefix)&&!k.slice(prefix.length).includes('>')&&!arc.files.some(f=>prefix+f.path===k))items.push(asItem(k.slice(prefix.length),edits.get(k)));
  return buildRpf(items,{encryption:arc.encryption===ENC.NONE?ENC.NONE:ENC.OPEN})}
+// ---- deflate (raw) compressor: native CompressionStream when available, else pure-JS LZ77 + dynamic Huffman ----
+const LB=[3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258],LX=[0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];
+const DB=[1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577],DX=[0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13];
+const LSYM=new Uint8Array(259),DSYM=new Uint8Array(32769);for(let s=0;s<29;s++)for(let l=LB[s];l<=(s<28?LB[s+1]-1:258);l++)LSYM[l]=s;LSYM[258]=28;for(let s=0;s<30;s++)for(let d=DB[s];d<=(s<29?DB[s+1]-1:32768);d++)DSYM[d]=s;
+function huffLens(freq,maxBits){const n=freq.length,lens=new Uint8Array(n),syms=[];for(let i=0;i<n;i++)if(freq[i])syms.push(i);const m=syms.length;if(!m)return lens;if(m===1){lens[syms[0]]=1;return lens}
+ syms.sort((a,b)=>freq[a]-freq[b]||a-b);const w=new Float64Array(2*m),par=new Int32Array(2*m);for(let i=0;i<m;i++)w[i]=freq[syms[i]];let a=0,b=m,nx=m;const take=()=>(a<m&&(b>=nx||w[a]<=w[b]))?a++:b++;
+ for(let k=0;k<m-1;k++){const x=take(),y=take();w[nx]=w[x]+w[y];par[x]=nx;par[y]=nx;nx++}
+ const dep=new Int32Array(2*m);for(let i=2*m-3;i>=0;i--)dep[i]=dep[par[i]]+1;let mx=0;for(let i=0;i<m;i++){lens[syms[i]]=dep[i];if(dep[i]>mx)mx=dep[i]}
+ if(mx>maxBits){const cnt=new Int32Array(maxBits+1);for(let i=0;i<m;i++)cnt[Math.min(dep[i],maxBits)]++;let tot=0;for(let i=1;i<=maxBits;i++)tot+=cnt[i]<<(maxBits-i);
+  while(tot>(1<<maxBits)){cnt[maxBits]--;for(let i=maxBits-1;i>0;i--)if(cnt[i]){cnt[i]--;cnt[i+1]+=2;break}tot--}
+  let idx=m-1;for(let l=1;l<=maxBits;l++)for(let c=cnt[l];c>0;c--)lens[syms[idx--]]=l}return lens}
+function huffCodes(lens){const bl=new Uint16Array(16),nx=new Uint16Array(16);for(const l of lens)if(l)bl[l]++;let c=0;for(let b=1;b<=15;b++){c=(c+bl[b-1])<<1;nx[b]=c}
+ const cs=new Uint16Array(lens.length);for(let i=0;i<lens.length;i++){const l=lens[i];if(l){let v=nx[l]++,r=0;for(let k=0;k<l;k++)r=(r<<1)|((v>>k)&1);cs[i]=r}}return cs}
+export function deflateJS(src,chain=16){const n=src.length;let out=new Uint8Array(Math.max(4096,n>>1)),op=0,bb=0,bc=0;
+ const put=(v,nb)=>{bb|=v<<bc;bc+=nb;while(bc>=8){if(op>=out.length){const t=new Uint8Array(out.length*2);t.set(out);out=t}out[op++]=bb&255;bb>>>=8;bc-=8}};
+ const BLK=1<<16,tk=new Uint32Array(BLK);let nt=0;
+ const flush=fin=>{const lf=new Uint32Array(286),df=new Uint32Array(30);lf[256]=1;for(let i=0;i<nt;i++){const t=tk[i],l=t>>>16;if(l){lf[257+LSYM[l]]++;df[DSYM[t&0xFFFF]]++}else lf[t]++}if(!df.some(x=>x))df[0]=1;
+  const ll=huffLens(lf,15),dl=huffLens(df,15);let hl=286;while(hl>257&&!ll[hl-1])hl--;let hd=30;while(hd>1&&!dl[hd-1])hd--;
+  const all=[...ll.subarray(0,hl),...dl.subarray(0,hd)],rl=[];for(let i=0;i<all.length;){const v=all[i];let r=1;while(i+r<all.length&&all[i+r]===v)r++;
+   if(v===0&&r>=3){let k=Math.min(r,138);if(k>=11)rl.push([18,k-11]);else rl.push([17,k-3]);i+=k}else if(v!==0&&r>=4){rl.push([v,0]);let k=Math.min(r-1,6);rl.push([16,k-3]);i+=1+k}else{rl.push([v,0]);i++}}
+  const cf=new Uint32Array(19);for(const [s] of rl)cf[s]++;const cl=huffLens(cf,7),cc=huffCodes(cl),ord=[16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15];let hc=19;while(hc>4&&!cl[ord[hc-1]])hc--;
+  put(fin?1:0,1);put(2,2);put(hl-257,5);put(hd-1,5);put(hc-4,4);for(let i=0;i<hc;i++)put(cl[ord[i]],3);
+  for(const [s,x] of rl){put(cc[s],cl[s]);if(s===16)put(x,2);else if(s===17)put(x,3);else if(s===18)put(x,7)}
+  const lc=huffCodes(ll),dc=huffCodes(dl);
+  for(let i=0;i<nt;i++){const t=tk[i],l=t>>>16;if(!l)put(lc[t],ll[t]);else{const ls=LSYM[l],d=t&0xFFFF,ds=DSYM[d];put(lc[257+ls],ll[257+ls]);if(LX[ls])put(l-LB[ls],LX[ls]);put(dc[ds],dl[ds]);if(DX[ds])put(d-DB[ds],DX[ds])}}
+  put(lc[256],ll[256]);nt=0};
+ const HS=1<<15,head=new Int32Array(HS).fill(-1),prev=new Int32Array(32768),hash=i=>((src[i]<<10)^(src[i+1]<<5)^src[i+2])&(HS-1);let i=0;
+ while(i<n){let bl=0,bd=0;if(i+2<n){const h=hash(i),lim=Math.min(258,n-i);let c=head[h],ch=chain;
+   while(c>=0&&i-c<=32768&&ch--){if(src[c+bl]===src[i+bl]){let l=0;while(l<lim&&src[c+l]===src[i+l])l++;if(l>bl){bl=l;bd=i-c;if(l===lim)break}}c=prev[c&32767]}
+   prev[i&32767]=head[h];head[h]=i}
+  if(bl>=3){tk[nt++]=(bl<<16)|bd;for(let k=1;k<bl;k++){const p=i+k;if(p+2<n){const h=hash(p);prev[p&32767]=head[h];head[h]=p}}i+=bl}else{tk[nt++]=src[i];i++}
+  if(nt===BLK)flush(false)}
+ if(n===0){put(1,1);put(1,2);put(0,7)}else flush(true);if(bc>0)put(0,8-bc);return out.slice(0,op)}
+export async function deflateRaw(u8){try{if(typeof CompressionStream!=='function')throw 0;const st=new Blob([u8]).stream().pipeThrough(new CompressionStream('deflate-raw'));return new Uint8Array(await new Response(st).arrayBuffer())}catch{return deflateJS(u8)}}

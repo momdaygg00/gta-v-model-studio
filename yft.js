@@ -27,7 +27,7 @@ export function parseFragment(res){
      if(L.normal?.type===6){nor[3*v]=f32(b+L.normal.off);nor[3*v+1]=f32(b+L.normal.off+4);nor[3*v+2]=f32(b+L.normal.off+8)}
      if(L.uv0?.type===5){uv[2*v]=f32(b+L.uv0.off);uv[2*v+1]=f32(b+L.uv0.off+4)}else if(L.uv0?.type===1){uv[2*v]=half(u16(b+L.uv0.off));uv[2*v+1]=half(u16(b+L.uv0.off+2))}}
     const idx=new Uint16Array(icount);for(let i=0;i<icount;i++)idx[i]=u16(idata+2*i);
-    model.geoms.push({index:g,vertexCount:vcount,positions:pos,normals:nor,uvs:uv,indices:idx,layout:Object.keys(L)})}
+    model.geoms.push({index:g,idataOff:idata,vertexCount:vcount,positions:pos,normals:nor,uvs:uv,indices:idx,layout:Object.keys(L)})}
    lods[lod].push(model)}}
  return{bounds,lods}}
 

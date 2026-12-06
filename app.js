@@ -84,7 +84,10 @@ function showPop(cx,cy){if(!sel)return;const r=$('#views').getBoundingClientRect
 const hidePop=()=>$('#pop').hidden=true;$('#popX').onclick=hidePop;
 $('#popName').onchange=e=>{if(sel){sel.userData.label=e.target.value.trim()||undefined;renderParts();$('#selName').textContent=$('#selName2').textContent='ชิ้นส่วน: '+nameOf(sel)}};
 $$('#pop [data-m]').forEach(b=>b.onclick=()=>setTool(b.dataset.m));$('#popHide').onclick=()=>{if(sel){sel.visible=false;select(null)}};
-function delSel(){if(!sel)return toast('แตะเลือกชิ้นส่วนก่อน');const m=sel,par=m.parent;par.remove(m);select(null);op(()=>{par.add(m);renderParts();inv()},()=>{par.remove(m);if(sel===m)select(null);renderParts();inv()});renderParts();inv();status('ลบ '+nameOf(m)+' แล้ว (ย้อนกลับได้)')}
+function delSel(){if(!sel)return toast('แตะเลือกชิ้นส่วนก่อน');const m=sel,par=m.parent,root=rootOf(m),key=root.userData.key,gi=m.userData.geom;
+ const mark=on=>{if(!key||gi===undefined)return;let s=project.del.get(key);if(!s)project.del.set(key,s=new Set());on?s.add(gi):s.delete(gi)};
+ par.remove(m);mark(true);select(null);op(()=>{par.add(m);mark(false);renderParts();inv()},()=>{par.remove(m);mark(true);if(sel===m)select(null);renderParts();inv()});renderParts();inv();
+ status('ลบ '+nameOf(m)+' แล้ว'+(key?' — จะถูกเขียนลงไฟล์ตอนกดบันทึก':' (ไฟล์จากเครื่อง: ลบเฉพาะในแอป)')+' • ย้อนกลับได้')}
 $('#popDel').onclick=$('#delBtn').onclick=delSel;
 // ---------- tools & transform ----------
 function setTool(t){tool=t;$$('#dock [data-m],#pop [data-m]').forEach(b=>b.classList.toggle('on',b.dataset.m===t));const h=tc.getHelper();
@@ -105,7 +108,7 @@ $('#layoutBtn').onclick=()=>{$('#views').classList.toggle('single');inv()};$$('.
 // ---------- scene content: main model + added parts ----------
 function updateSub(){let p=0,v=0;parts().forEach(m=>{p++;v+=m.geometry.attributes.position.count});$('#sub').textContent=`${world.children.length} ไฟล์ • ${p} ชิ้น • ${v.toLocaleString()} จุดยอด`}
 function clearWorld(){select(null);world.children.slice().forEach(r=>{world.remove(r);r.traverse(o=>{o.geometry?.dispose()})});loaded.clear();undoS.length=redoS.length=0}
-function attach(root,key){world.add(root);loaded.set(key,root);$('#start').hidden=true;updateSub();renderParts();inv()}
+function attach(root,key){root.userData.key=key.startsWith('local:')?null:key;const ds=root.userData.key&&project.del.get(root.userData.key);if(ds?.size)[...root.children].forEach(m=>{if(ds.has(m.userData.geom))root.remove(m)});world.add(root);loaded.set(key,root);$('#start').hidden=true;updateSub();renderParts();inv()}
 function removeRoot(root){if(sel&&rootOf(sel)===root)select(null);world.remove(root);for(const [k,r] of loaded)if(r===root)loaded.delete(k);op(()=>{world.add(root);renderParts();updateSub();inv()},()=>{world.remove(root);renderParts();updateSub();inv()});updateSub();renderParts();renderFiles();inv()}
 async function makeRoot(file,buf){const x=file.name.split('.').pop().toLowerCase();
  if(x==='yft')return(await buildYft(new Uint8Array(buf),file.name)).root;let o;
@@ -148,8 +151,11 @@ function renderAdd(){const box=$('#addList');box.innerHTML='';if(!models.length)
 $('#addBtn').onclick=()=>{renderAdd();$('#addDlg').hidden=false};$('#addX').onclick=()=>$('#addDlg').hidden=true;$('#addLocal').onclick=()=>$('#addIn').click();$('#addIn').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)addLocal(f)};
 $('#addAll').onclick=async()=>{for(const m of models)if(!m.hi&&!loaded.has(m.key))await toggleModel(m.key);renderAdd()};
 // export
-function renderOut(){const n=project.edits.size;$('#editInfo').innerHTML=project.root?(n?`ไฟล์ที่แทนที่แล้ว ${n} ไฟล์:<br>`+[...project.edits.keys()].map(k=>'• '+esc(k.replace(/>/g,' › '))).join('<br>'):'ยังไม่มีไฟล์ที่แทนที่ — จะบันทึกเหมือนไฟล์เดิม'):'เปิดไฟล์ .rpf ก่อนจึงจะบันทึกเป็น dlc.rpf ได้'}
-$('#saveRpf').onclick=()=>{if(!project.root)return toast('ยังไม่ได้เปิด RPF');guard('กำลังสร้าง dlc.rpf…',async()=>{const b=await project.exportBytes();await saveFile(b,'dlc.rpf');status(`สร้าง dlc.rpf แล้ว (${kb(b.length)})`)})};
+function renderOut(){if(!project.root){$('#editInfo').textContent='เปิดไฟล์ .rpf ก่อนจึงจะบันทึกเป็น dlc.rpf ได้';return}
+ const L=[];for(const [k,s] of project.del)if(s.size)L.push(`• ลบ ${s.size} ชิ้นใน ${esc(k.split('>').pop())} (รวมไฟล์ _hi คู่กันถ้ามี)`);for(const k of project.edits.keys())L.push('• แทนที่ '+esc(k.replace(/>/g,' › ')));
+ $('#editInfo').innerHTML=L.length?'จะบันทึกการแก้ไขเหล่านี้ลง dlc.rpf:<br>'+L.join('<br>'):'ยังไม่มีการแก้ไข — จะบันทึกเหมือนไฟล์เดิม'}
+$('#saveRpf').onclick=()=>{if(!project.root)return toast('ยังไม่ได้เปิด RPF');guard('กำลังสร้าง dlc.rpf…',async()=>{status('กำลังแก้ไฟล์ YFT และบีบอัด…');await tick();const rep=await project.applyDeletions(project.del);const b=await project.exportBytes();await saveFile(b,'dlc.rpf');
+ status(`สร้าง dlc.rpf แล้ว (${kb(b.length)})`+(rep.length?' • '+rep.map(r=>r.skipped?`${r.key.split('>').pop()} ข้าม (${r.skipped})`:`${r.key.split('>').pop()} ลบ ${r.removed} ชิ้น`).join(', '):''))})};
 $('#saveGlb').onclick=()=>{if(!world.children.length)return toast('ยังไม่มีโมเดล');guard('กำลังส่งออก GLB…',async()=>{const buf=await new Promise((ok,no)=>new GLTFExporter().parse(world,ok,no,{binary:true}));await saveFile(new Uint8Array(buf),'momday-model.glb')})};
 const pick=()=>$('#fileIn').click();$('#openBtn').onclick=pick;$('#startBtn').onclick=pick;$('#fileIn').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)openAny(f)};
 $('#keyBtn').onclick=()=>$('#keyIn').click();$('#keyIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const buf=new Uint8Array(await f.arrayBuffer()),t=new TextDecoder().decode(buf).replace(/\s|0x/gi,'');
