@@ -1,0 +1,5 @@
+import {deflateRawSync} from 'node:zlib';import {randomBytes} from 'node:crypto';import {readFileSync,existsSync} from 'node:fs';import assert from 'node:assert/strict';import {inflateJS} from '../rpf.js';
+const cases=[Buffer.alloc(0),Buffer.from('a'),randomBytes(70000),Buffer.alloc(100000,7),Buffer.from('hello hello hello world '.repeat(5000)),Buffer.concat([randomBytes(5000),Buffer.alloc(5000,1),randomBytes(300)])];
+for(const [i,b] of cases.entries())for(const lvl of [0,1,6,9]){const z=deflateRawSync(b,{level:lvl});assert.deepEqual(Buffer.from(inflateJS(new Uint8Array(z),b.length)),b,'case '+i+' level '+lvl)}
+console.log('ok inflateJS ตรงกับ zlib ('+cases.length*4+' กรณี)');
+if(process.env.YFT){const raw=new Uint8Array(readFileSync(process.env.YFT));const {readResource,inflateJS:ij}=await import('../rpf.js');const ref=await readResource(raw);const t=Date.now();const out=ij(raw.subarray(16),ref.data.length);assert.equal(Buffer.compare(Buffer.from(out),Buffer.from(ref.data)),0);console.log('ok inflateJS กับ YFT จริง',ref.data.length,'ไบต์',Date.now()-t,'ms')}
