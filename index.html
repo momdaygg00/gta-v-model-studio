@@ -1,81 +1,27 @@
 <!doctype html>
-<html lang="th">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-  <meta name="theme-color" content="#111318">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title>GTA V Model Studio</title>
-  <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="styles.css">
-  <script type="importmap">
-  {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
-  </script>
-</head>
-<body>
-<header class="topbar">
-  <div class="brand"><span class="brandmark">3D</span><div><b>GTA V MODEL STUDIO</b><small>iOS • Web Edition v0.4.0</small></div></div>
-  <div class="top-actions">
-    <button id="openBtn" class="primary">＋ เปิดโมเดล</button>
-    <button id="exportBtn">ส่งออก GLB</button>
-    <button id="installBtn" hidden>ติดตั้งแอป</button>
-    <input id="fileInput" type="file" multiple hidden>
-  </div>
-</header>
-<div class="workspace">
-  <aside class="tools">
-    <div class="panel-title">เครื่องมือ</div>
-    <button class="tool active" data-tool="select">↖ <span>เลือก</span></button>
-    <button class="tool" data-tool="move">✥ <span>Move</span></button>
-    <button class="tool" data-tool="rotate">⟳ <span>Rotate</span></button>
-    <button class="tool" data-tool="scale">⤢ <span>Scale</span></button>
-    <div class="separator"></div>
-    <button id="frameBtn" class="tool">⌖ <span>จัดมุมมอง</span></button>
-    <button id="gridBtn" class="tool">▦ <span>Grid</span></button>
-    <button id="deleteBtn" class="tool danger">⌫ <span>ลบวัตถุ</span></button>
-    <div class="tool-note">แตะวัตถุเพื่อเลือก<br>ลากเพื่อปรับตำแหน่ง</div>
-  </aside>
-  <main class="viewport-area">
-    <div class="view-toolbar">
-      <div class="view-tabs">
-        <button class="view active" data-view="perspective">Perspective</button>
-        <button class="view" data-view="top">Top</button>
-        <button class="view" data-view="front">Front</button>
-        <button class="view" data-view="side">Side</button>
-      </div>
-      <span id="sceneStatus">พร้อมใช้งาน • ยังไม่มีโมเดล</span>
-    </div>
-    <div id="viewport"><div class="empty-state" id="emptyState"><div class="car-icon">🚘</div><b>ยังไม่มีโมเดล</b><p>เปิด GLB, GLTF, OBJ หรือ STL เพื่อแก้ไข • ตรวจสอบ RPF เบื้องต้น</p><button id="emptyOpen" class="primary">เลือกไฟล์โมเดล</button></div></div>
-    <div class="bottom-bar"><span id="selectionStatus">ไม่ได้เลือกวัตถุ</span><span>ลาก: หมุนกล้อง • สองนิ้ว: ซูม/เลื่อน</span></div>
-  </main>
-  <aside class="inspector">
-    <div class="tabs"><button class="tab active" data-panel="scene">Scene</button><button class="tab" data-panel="transform">Transform</button><button class="tab" data-panel="rpf">RPF</button><button class="tab" data-panel="info">ไฟล์</button></div>
-    <section id="scenePanel" class="inspector-panel">
-      <div class="panel-title">รายการวัตถุ</div>
-      <div id="objectList" class="object-list"><div class="muted">ยังไม่มีวัตถุในฉาก</div></div>
-      <div class="panel-title spaced">เพิ่มวัตถุทดสอบ</div>
-      <div class="primitive-grid"><button id="addBox">＋ กล่อง</button><button id="addSphere">＋ ทรงกลม</button><button id="addCylinder">＋ ทรงกระบอก</button></div>
-    </section>
-    <section id="transformPanel" class="inspector-panel" hidden>
-      <div class="panel-title">Transform</div>
-      <div id="transformFields" class="fields"><p class="muted">เลือกวัตถุก่อน</p></div>
-    </section>
-    <section id="rpfPanel" class="inspector-panel" hidden>
-      <div class="panel-title">เนื้อหาใน RPF</div>
-      <div class="primitive-grid"><button id="rpfUp">↰ ชั้นนอก</button><button id="rpfKeyBtn">นำเข้า AES key</button><button id="rpfKeyClear">ลบ key</button><input id="rpfKeyInput" type="file" hidden></div>
-      <input id="rpfFilter" class="rpf-filter" type="search" placeholder="ค้นหา เช่น .yft, .ytd">
-      <p id="rpfStatus" class="muted">เปิดไฟล์ .rpf ที่ปุ่ม “เปิดโมเดล” เพื่อดูรายการไฟล์</p>
-      <div id="rpfList" class="rpf-list"></div>
-    </section>
-    <section id="infoPanel" class="inspector-panel" hidden>
-      <div class="panel-title">ข้อมูลไฟล์</div>
-      <div id="fileInfo" class="file-info">ยังไม่มีไฟล์นำเข้า</div><div id="rpfReport" class="rpf-report"><b>RPF Inspector</b><p class="muted">เลือกไฟล์ .rpf เพื่ออ่านข้อมูลส่วนหัวและตรวจสอบชนิดไฟล์</p></div>
-      <div class="notice"><b>สถานะ GTA V formats</b><p>RPF7: อ่านรายการไฟล์และแตกไฟล์ได้ (ไม่เข้ารหัส/AES) แต่ยังไม่เขียน archive กลับ • YFT/YDR/YDD/YTD ยังไม่ถอดรหัสเป็นโมเดล</p></div>
-    </section>
-  </aside>
-</div>
-<div id="toast" role="status"></div>
-<script type="module" src="app.js"></script>
-</body>
-</html>
+<html lang="th"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0f1115"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>GTA V Model Studio</title><link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="styles.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head><body>
+<header id="top"><div><b id="title">GTA V Model Studio</b><small id="sub">v0.5.0 • เปิดไฟล์เพื่อเริ่ม</small></div><button id="openBtn" class="pill">เปิดไฟล์</button></header>
+<main id="stage"><canvas id="cv"></canvas>
+ <div id="viewBtns"><button data-v="persp">3D</button><button data-v="top">บน</button><button data-v="front">หน้า</button><button data-v="side">ข้าง</button><button id="frameBtn">⌖</button></div>
+ <div id="start"><h1>เปิดไฟล์รถ GTA V</h1><p>เลือก <b>dlc.rpf</b> แล้วแอปจะหารถและแสดงให้อัตโนมัติ</p><button id="startBtn" class="big">เลือกไฟล์</button><small>รองรับ .rpf .yft .glb .gltf .obj .stl</small></div>
+ <div id="busy" hidden><div class="spin"></div><span id="busyTxt">กำลังทำงาน…</span></div><div id="toast"></div></main>
+<section id="sheet"><div id="grab"></div>
+ <div class="pane" id="p-files"><div id="models"></div><input id="q" type="search" placeholder="ค้นหาไฟล์ใน RPF"><div id="crumb"></div><div id="list"></div><button id="keyBtn">นำเข้า AES key (เฉพาะ RPF ที่เข้ารหัส)</button></div>
+ <div class="pane" id="p-parts" hidden><div class="row"><button id="showAll">แสดงทั้งหมด</button><button id="hideAll">ซ่อนทั้งหมด</button></div><input id="pq" type="search" placeholder="ค้นหาชิ้นส่วน"><div id="parts"></div></div>
+ <div class="pane" id="p-edit" hidden><div id="selName" class="muted">แตะชิ้นส่วนในภาพเพื่อเลือก</div>
+  <div class="seg" id="modes"><button data-m="translate" class="on">ย้าย</button><button data-m="rotate">หมุน</button><button data-m="scale">ขนาด</button></div>
+  <div class="row"><button id="undo">↶ ย้อนกลับ</button><button id="redo">↷ ทำซ้ำ</button><button id="reset">รีเซ็ต</button></div>
+  <label class="fld">สี <input type="color" id="color" value="#b7bfd2"></label>
+  <label class="fld">ความมัน <input type="range" id="rough" min="0" max="1" step=".05" value=".55"></label>
+  <label class="fld">โลหะ <input type="range" id="metal" min="0" max="1" step=".05" value=".25"></label></div>
+ <div class="pane" id="p-out" hidden><button id="saveRpf" class="big">บันทึกเป็น dlc.rpf</button><div id="editInfo" class="muted"></div><button id="saveGlb">ส่งออก GLB</button>
+  <p class="note">หมายเหตุ: ตอนนี้การย้าย/หมุน/สี ใช้ดูในแอปเท่านั้น ยังไม่เขียนกลับเข้า YFT ส่วน dlc.rpf จะบันทึกไฟล์ที่คุณ “แทนที่” ไว้ในแท็บไฟล์</p></div>
+</section>
+<nav id="tabs"><button data-t="files" class="on">ไฟล์</button><button data-t="parts">ชิ้นส่วน</button><button data-t="edit">แก้ไข</button><button data-t="out">ส่งออก</button></nav>
+<input id="fileIn" type="file" hidden><input id="replIn" type="file" hidden><input id="keyIn" type="file" hidden>
+<script type="module" src="app.js"></script></body></html>

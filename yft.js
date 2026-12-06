@@ -30,3 +30,4 @@ export function parseFragment(res){
     model.geoms.push({index:g,vertexCount:vcount,positions:pos,normals:nor,uvs:uv,indices:idx,layout:Object.keys(L)})}
    lods[lod].push(model)}}
  return{bounds,lods}}
+

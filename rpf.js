@@ -14,6 +14,7 @@ for(let i=0;i<16;i++)s[i]=ISB[t[i]]^rk[16*rd+i];
 if(rd>0)for(let c=0;c<4;c++){const a=s[4*c],b=s[4*c+1],d=s[4*c+2],e=s[4*c+3];s[4*c]=M14[a]^M11[b]^M13[d]^M9[e];s[4*c+1]=M9[a]^M14[b]^M11[d]^M13[e];s[4*c+2]=M13[a]^M9[b]^M14[d]^M11[e];s[4*c+3]=M11[a]^M13[b]^M9[d]^M14[e]}}
 out.set(s,o)}return out}
 export async function inflateRaw(u8){const st=new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate-raw'));return new Uint8Array(await new Response(st).arrayBuffer())}
+export const slice=(rd,off,len)=>({size:len,read:(o,l)=>rd.read(off+o,Math.min(l,len-o))});
 export const fromBytes=u8=>({size:u8.length,read:async(o,l)=>u8.subarray(o,o+l)});
 export const fromFile=f=>({size:f.size,read:async(o,l)=>new Uint8Array(await f.slice(o,o+l).arrayBuffer())});
 const u24=(b,o)=>b[o]|b[o+1]<<8|b[o+2]<<16, u32=(b,o)=>(b[o]|b[o+1]<<8|b[o+2]<<16|b[o+3]<<24)>>>0, u16=(b,o)=>b[o]|b[o+1]<<8;
@@ -38,7 +39,10 @@ export async function openRpf(rd,{key}={}){
    if(e.kind==='res'&&size===0xFFFFFF){const b=await rd.read(e.offset,16);size=b[7]|b[14]<<8|b[5]<<16|(b[2]<<24>>>0)}
    if(e.kind==='bin'){const stored=size||e.usize;let raw=await rd.read(e.offset,stored);if(e.enc&&enc===ENC.AES)raw=aesDecrypt(raw,key,16);return size?await inflateRaw(raw):raw}
    let raw=await rd.read(e.offset,size);if(enc===ENC.AES&&!isRsc(raw))raw=aesDecrypt(raw,key,16);return raw}, // resource: RSC7 header + deflate, = standalone .ydr/.yft file
-  async openNested(e){return openRpf(fromBytes(await api.extract(e)),{key})}};
+  async rawItem(e){let size=e.size;if(e.kind==='res'&&size===0xFFFFFF){const b=await rd.read(e.offset,16);size=b[7]|b[14]<<8|b[5]<<16|(b[2]<<24>>>0)}
+   if(e.kind==='bin'){let raw=await rd.read(e.offset,size||e.usize);if(e.enc&&enc===ENC.AES)raw=aesDecrypt(raw,key,16);return{path:e.path,kind:'bin',stored:raw,size,usize:e.usize}}
+   let raw=await rd.read(e.offset,size);if(enc===ENC.AES&&!isRsc(raw))raw=aesDecrypt(raw,key,16);return{path:e.path,kind:'res',stored:raw,size:raw.length,sysFlags:e.sysFlags,gfxFlags:e.gfxFlags}},
+  async openNested(e){if(e.kind==='bin'&&!e.size&&!(e.enc&&enc===ENC.AES))return openRpf(slice(rd,e.offset,e.usize),{key});return openRpf(fromBytes(await api.extract(e)),{key})}};
  return api}
 // RSC7 flags -> page-based size (system = virtual, graphics = physical)
 export function flagsSize(f){const ss=f&15,t=((f>>27)&1)+(((f>>26)&1)<<1)+(((f>>25)&1)<<2)+(((f>>24)&1)<<3)+(((f>>17)&0x7F)<<4)+(((f>>11)&0x3F)<<5)+(((f>>7)&15)<<6)+(((f>>5)&3)<<7)+(((f>>4)&1)<<8);return(0x200<<ss)*t}
@@ -52,3 +56,31 @@ export async function sniff(rd){const head=await rd.read(0,Math.min(rd.size,6553
  let rpf7At=-1;for(let i=1;i+4<=head.length;i++)if(u32(head,i)===0x52504637){rpf7At=i;break}
  return{size:rd.size,hex,ascii,kind,rpf7At}}
 export const shifted=(rd,off)=>({size:rd.size-off,read:(o,l)=>rd.read(o+off,l)});
+
+// ---- RPF7 writer (unencrypted output). items: [{path,kind:'bin'|'res',stored,size,usize,sysFlags,gfxFlags}] ----
+export function buildRpf(items,{encryption=ENC.OPEN}={}){
+ const root={name:'',kids:[]};
+ for(const it of items){let n=root;const parts=it.path.split('/');for(let i=0;i<parts.length-1;i++){let d=n.kids.find(k=>k.kids&&k.name===parts[i]);if(!d){d={name:parts[i],kids:[]};n.kids.push(d)}n=d}n.kids.push({name:parts[parts.length-1],item:it})}
+ const cmp=(a,b)=>a.name.toLowerCase()<b.name.toLowerCase()?-1:a.name.toLowerCase()>b.name.toLowerCase()?1:0;
+ const entries=[root],q=[root];root.index=0;
+ while(q.length){const d=q.shift();d.kids.sort(cmp);d.first=entries.length;for(const k of d.kids){k.index=entries.length;entries.push(k);if(k.kids)q.push(k)}}
+ const enc=new TextEncoder();let nameBytes=[],nameLen=0;for(const e of entries){e.nameOff=nameLen;const b=enc.encode(e.name);nameBytes.push(b);nameLen+=b.length+1}
+ const namesLen=(nameLen+15)&~15,tocEnd=16+entries.length*16+namesLen;let cur=Math.ceil(tocEnd/512)*512;
+ for(const e of entries)if(e.item){e.off=cur;if(e.item.kind==='res'&&e.item.stored.length>0xFFFFFE)throw new Error('resource ใหญ่เกิน 16 MB ยังไม่รองรับการเขียน: '+e.item.path);cur+=Math.ceil(e.item.stored.length/512)*512}
+ const out=new Uint8Array(cur),dv=new DataView(out.buffer);
+ dv.setUint32(0,0x52504637,true);dv.setUint32(4,entries.length,true);dv.setUint32(8,namesLen,true);dv.setUint32(12,encryption,true);
+ let no=16+entries.length*16;for(const b of nameBytes){out.set(b,no);no+=b.length+1}
+ const w24=(o,v)=>{out[o]=v&255;out[o+1]=(v>>8)&255;out[o+2]=(v>>16)&255};
+ entries.forEach((e,i)=>{const o=16+i*16;
+  if(e.kids){dv.setUint32(o,e.nameOff,true);dv.setUint32(o+4,0x7FFFFF00,true);dv.setUint32(o+8,e.first,true);dv.setUint32(o+12,e.kids.length,true)}
+  else{const it=e.item;dv.setUint16(o,e.nameOff,true);w24(o+2,it.size);if(it.kind==='res'){w24(o+5,(e.off/512)|0x800000);dv.setUint32(o+8,it.sysFlags>>>0,true);dv.setUint32(o+12,it.gfxFlags>>>0,true)}
+   else{w24(o+5,e.off/512);dv.setUint32(o+8,it.usize,true);dv.setUint32(o+12,0,true)}out.set(it.stored,e.off)}});
+ return out}
+const asItem=(path,b)=>isRsc(b)?{path,kind:'res',stored:b,size:b.length,sysFlags:u32(b,8),gfxFlags:u32(b,12)}:{path,kind:'bin',stored:b,size:0,usize:b.length};
+// edits: Map  'x64/vehicles.rpf>wave125s_mds.yft' -> Uint8Array (replacement file). Nested archives are rebuilt recursively.
+export async function exportArchive(arc,edits=new Map(),prefix=''){const items=[],keys=[...edits.keys()];
+ for(const e of arc.files){const key=prefix+e.path;
+  if(keys.some(k=>k.startsWith(key+'>'))){const bytes=await exportArchive(await arc.openNested(e),edits,key+'>');items.push({path:e.path,kind:'bin',stored:bytes,size:0,usize:bytes.length})}
+  else if(edits.has(key))items.push(asItem(e.path,edits.get(key)));else items.push(await arc.rawItem(e))}
+ for(const k of keys)if(k.startsWith(prefix)&&!k.slice(prefix.length).includes('>')&&!arc.files.some(f=>prefix+f.path===k))items.push(asItem(k.slice(prefix.length),edits.get(k)));
+ return buildRpf(items,{encryption:arc.encryption===ENC.NONE?ENC.NONE:ENC.OPEN})}

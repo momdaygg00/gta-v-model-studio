@@ -1,47 +1,103 @@
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { TransformControls } from 'three/addons/controls/TransformControls.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
-import { STLLoader } from 'three/addons/loaders/STLLoader.js';
-import { openRpfFile, setViewerHook } from './rpf-ui.js';
-import { buildYft } from './yft-view.js';
-import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {TransformControls} from 'three/addons/controls/TransformControls.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {OBJLoader} from 'three/addons/loaders/OBJLoader.js';
+import {STLLoader} from 'three/addons/loaders/STLLoader.js';
+import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
+import {Project} from './project.js';
+import {buildYft} from './yft-view.js';
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const kb=n=>n>1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB';
+const project=new Project();let model=null,sel=null,models=[],cur='',AESKEY=null;
+try{const k=localStorage.getItem('gtav-aes');if(k)AESKEY=Uint8Array.from(k.match(/../g).map(h=>parseInt(h,16)))}catch{}
+// ---------- UI helpers ----------
+let tt;const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),3500)};
+const busy=(on,m)=>{$('#busy').hidden=!on;if(m)$('#busyTxt').textContent=m};
+const tick=()=>new Promise(r=>setTimeout(r,30));
+async function guard(msg,fn){busy(true,msg);await tick();try{return await fn()}catch(e){console.error(e);toast(e.message||String(e))}finally{busy(false)}}
+function download(bytes,name){const blob=new Blob([bytes]);const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+async function saveFile(bytes,name){const f=new File([bytes],name);try{if(navigator.canShare?.({files:[f]})){await navigator.share({files:[f]});return}}catch(e){if(e.name==='AbortError')return}download(bytes,name)}
+// ---------- three.js ----------
+const cv=$('#cv'),renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x0f1115);
+const camera=new THREE.PerspectiveCamera(50,1,.01,500);camera.position.set(2.5,1.6,3);
+scene.add(new THREE.HemisphereLight(0xffffff,0x303040,1.6));const sun=new THREE.DirectionalLight(0xffffff,2.2);sun.position.set(3,5,4);scene.add(sun);
+const grid=new THREE.GridHelper(10,20,0x3a4050,0x232733);scene.add(grid);
+const orbit=new OrbitControls(camera,cv);orbit.enableDamping=true;orbit.dampingFactor=.12;
+const tc=new TransformControls(camera,cv);tc.setSize(1.1);scene.add(tc.getHelper());
+tc.addEventListener('dragging-changed',e=>orbit.enabled=!e.value);
+let before=null;const undoS=[],redoS=[];const snap=o=>({o,p:o.position.clone(),q:o.quaternion.clone(),s:o.scale.clone()});
+const apply=s=>{s.o.position.copy(s.p);s.o.quaternion.copy(s.q);s.o.scale.copy(s.s)};
+tc.addEventListener('mouseDown',()=>{if(tc.object)before=snap(tc.object)});tc.addEventListener('mouseUp',()=>{if(before){undoS.push(before);redoS.length=0;before=null}});
+function resize(){const r=$('#stage').getBoundingClientRect();renderer.setSize(r.width,r.height,false);camera.aspect=r.width/Math.max(r.height,1);camera.updateProjectionMatrix()}
+new ResizeObserver(resize).observe($('#stage'));resize();
+renderer.setAnimationLoop(()=>{orbit.update();renderer.render(scene,camera)});
+function frame(v='persp'){if(!model)return;const b=new THREE.Box3().setFromObject(model),c=b.getCenter(new THREE.Vector3()),r=Math.max(b.getSize(new THREE.Vector3()).length()*.6,.5),d=r*2.2;
+ const dir={persp:[.8,.5,1],top:[0,1,.001],front:[0,.1,1],side:[1,.1,0]}[v];camera.position.copy(c).addScaledVector(new THREE.Vector3(...dir).normalize(),d);orbit.target.copy(c);camera.near=r/100;camera.far=r*50;camera.updateProjectionMatrix();orbit.update()}
+$$('#viewBtns [data-v]').forEach(b=>b.onclick=()=>frame(b.dataset.v));$('#frameBtn').onclick=()=>frame('persp');
+// ---------- selection ----------
+const ray=new THREE.Raycaster(),pt=new THREE.Vector2();let down=null;
+cv.addEventListener('pointerdown',e=>down={x:e.clientX,y:e.clientY,t:Date.now()});
+cv.addEventListener('pointerup',e=>{if(!down||!model)return;const m=Math.hypot(e.clientX-down.x,e.clientY-down.y),dt=Date.now()-down.t;down=null;if(m>8||dt>400||tc.dragging)return;
+ const r=cv.getBoundingClientRect();pt.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(pt,camera);
+ const hit=ray.intersectObjects(parts().filter(p=>p.visible),false)[0];select(hit?hit.object:null);if(hit)tab('edit')});
+const parts=()=>{const a=[];model?.traverse(o=>{if(o.isMesh)a.push(o)});return a};
+function select(o){if(sel?.material?.emissive)sel.material.emissive.setHex(0);sel=o;if(o){o.material.emissive?.setHex(0x1b2a66);tc.attach(o);$('#selName').textContent='เลือก: '+o.name;$('#color').value='#'+o.material.color.getHexString();$('#rough').value=o.material.roughness;$('#metal').value=o.material.metalness}else{tc.detach();$('#selName').textContent='แตะชิ้นส่วนในภาพเพื่อเลือก'}renderParts()}
+// ---------- model ----------
+function setModel(obj,name){if(model){tc.detach();scene.remove(model);model.traverse(o=>{o.geometry?.dispose()})}model=obj;sel=null;undoS.length=redoS.length=0;scene.add(obj);
+ $('#start').hidden=true;$('#title').textContent=name;grid.position.y=new THREE.Box3().setFromObject(obj).min.y;frame('persp');renderParts()}
+async function showYft(key){await guard('กำลังแปลงโมเดล…',async()=>{const bytes=await project.extract(key);const {root,stats}=await buildYft(bytes,key.split('>').pop());setModel(root,key.split('>').pop());
+ $('#sub').textContent=`${stats.parts} ชิ้น • ${stats.verts.toLocaleString()} จุดยอด • ยังไม่มีพื้นผิว`;tab('parts')})}
+async function openAny(file){const x=file.name.split('.').pop().toLowerCase();
+ if(x==='rpf'){await guard('กำลังเปิด RPF…',async()=>{await project.open(file,AESKEY);$('#title').textContent=file.name;
+  busy(true,'กำลังหารถใน RPF…');await tick();models=await project.scanModels('',project.root,[],k=>$('#busyTxt').textContent='ตรวจ '+k);cur='';renderFiles();
+  $('#sub').textContent=`${project.root.files.length} ไฟล์ • พบ ${models.length} โมเดล YFT`;
+  if(models.length){busy(false);await showYft(models[0].key)}else{$('#start').hidden=true;tab('files');toast('ไม่พบไฟล์ .yft ใน RPF นี้')}})
+  .then(()=>{});return}
+ await guard('กำลังเปิดไฟล์…',async()=>{const buf=await file.arrayBuffer();
+  if(x==='yft'){const {root,stats}=await buildYft(new Uint8Array(buf),file.name);setModel(root,file.name);$('#sub').textContent=`${stats.parts} ชิ้น • ${stats.verts.toLocaleString()} จุดยอด`;tab('parts')}
+  else{let o;if(x==='glb'||x==='gltf')o=(await new GLTFLoader().parseAsync(buf,'')).scene;else if(x==='obj')o=new OBJLoader().parse(new TextDecoder().decode(buf));
+   else if(x==='stl')o=new THREE.Mesh(new STLLoader().parse(buf),new THREE.MeshStandardMaterial({color:0xb7bfd2}));else throw new Error('ไม่รองรับไฟล์ .'+x);
+   const g=new THREE.Group();g.add(o);setModel(g,file.name);tab('parts')}})}
+// ---------- panels ----------
+function tab(t){$$('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));$$('.pane').forEach(p=>p.hidden=p.id!=='p-'+t);if(t==='out')renderOut()}
+$$('#tabs button').forEach(b=>b.onclick=()=>tab(b.dataset.t));$('#grab').onclick=()=>$('#sheet').classList.toggle('tall');
+function renderParts(){const q=($('#pq').value||'').toLowerCase(),box=$('#parts');if(!model){box.innerHTML='<p class="muted">ยังไม่มีโมเดล</p>';return}
+ box.innerHTML='';parts().filter(p=>p.name.toLowerCase().includes(q)).forEach(p=>{const d=document.createElement('div');d.className='item'+(p===sel?' sel':'');
+  d.innerHTML=`<div><b>${esc(p.name)}</b><small>${p.geometry.index?p.geometry.index.count/3|0:0} สามเหลี่ยม</small></div>`;d.onclick=()=>select(p);
+  const e=document.createElement('button');e.textContent=p.visible?'👁':'🚫';e.onclick=ev=>{ev.stopPropagation();p.visible=!p.visible;if(!p.visible&&p===sel)select(null);else renderParts()};d.appendChild(e);box.appendChild(d)})}
+$('#pq').oninput=renderParts;$('#showAll').onclick=()=>{parts().forEach(p=>p.visible=true);renderParts()};$('#hideAll').onclick=()=>{select(null);parts().forEach(p=>p.visible=false);renderParts()};
+let renderTok=0;function renderFiles(){const my=++renderTok;const mbox=$('#models');mbox.innerHTML='';
+ if(models.length){mbox.insertAdjacentHTML('beforeend','<h3>รถ / โมเดลที่พบ</h3>');models.forEach(m=>{const d=document.createElement('div');d.className='item';d.innerHTML=`<div><b>${esc(m.name)}${m.hi?'<span class="tag">hi</span>':''}</b><small>${esc(m.where)} • ${kb(m.size)}</small></div>`;
+  const b=document.createElement('button');b.textContent='เปิด';b.onclick=()=>showYft(m.key);d.appendChild(b);mbox.appendChild(d)})}
+ const list=$('#list');list.innerHTML='';if(!project.root){return}
+ guard2(async()=>{const arc=await project.archiveOf(cur?cur.slice(0,-1):'');if(my!==renderTok)return;const q=$('#q').value.toLowerCase();
+  const crumb=$('#crumb');crumb.innerHTML=`<h3>ไฟล์ทั้งหมด${cur?' › '+esc(cur.slice(0,-1).replace(/>/g,' › ')):''}</h3>`;
+  if(cur){const up=document.createElement('button');up.textContent='↰ ขึ้นไปชั้นนอก';up.onclick=()=>{const i=cur.slice(0,-1).lastIndexOf('>');cur=i<0?'':cur.slice(0,i+1);renderFiles()};crumb.appendChild(up)}
+  arc.files.filter(f=>f.path.toLowerCase().includes(q)).slice(0,300).forEach(f=>{const key=cur+f.path,x=f.name.split('.').pop().toLowerCase(),edited=project.edits.has(key);
+   const d=document.createElement('div');d.className='item';d.innerHTML=`<div><b>${esc(f.name)}${edited?'<span class="tag">แก้แล้ว</span>':''}</b><small>${esc(f.path)} • ${kb(f.size||f.usize)}</small></div>`;
+   const add=(t,fn)=>{const b=document.createElement('button');b.textContent=t;b.onclick=fn;d.appendChild(b)};
+   if(x==='rpf')add('เปิด',()=>{cur=key+'>';renderFiles()});if(x==='yft')add('ดู',()=>showYft(key));
+   add('บันทึก',()=>guard('กำลังแตกไฟล์…',async()=>saveFile(await project.extract(key),f.name)));
+   add('แทนที่',()=>{replKey=key;$('#replIn').click()});list.appendChild(d)})})}
+const guard2=fn=>fn().catch(e=>toast(e.message));$('#q').oninput=renderFiles;
+let replKey=null;$('#replIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||!replKey)return;project.replace(replKey,new Uint8Array(await f.arrayBuffer()));toast('แทนที่ '+replKey.split('>').pop()+' ด้วย '+f.name);renderFiles()};
+// edit
+$$('#modes button').forEach(b=>b.onclick=()=>{$$('#modes button').forEach(x=>x.classList.toggle('on',x===b));tc.setMode(b.dataset.m)});
+$('#undo').onclick=()=>{const s=undoS.pop();if(!s)return;redoS.push(snap(s.o));apply(s)};$('#redo').onclick=()=>{const s=redoS.pop();if(!s)return;undoS.push(snap(s.o));apply(s)};
+$('#reset').onclick=()=>{if(!sel)return;undoS.push(snap(sel));sel.position.set(0,0,0);sel.quaternion.identity();sel.scale.set(1,1,1)};
+$('#color').oninput=e=>sel?.material.color.set(e.target.value);$('#rough').oninput=e=>{if(sel)sel.material.roughness=+e.target.value};$('#metal').oninput=e=>{if(sel)sel.material.metalness=+e.target.value};
+// export
+function renderOut(){const n=project.edits.size;$('#editInfo').innerHTML=project.root?(n?`ไฟล์ที่แทนที่แล้ว ${n} ไฟล์:<br>`+[...project.edits.keys()].map(k=>'• '+esc(k.replace(/>/g,' › '))).join('<br>'):'ยังไม่มีไฟล์ที่แทนที่ — จะบันทึกเหมือนไฟล์เดิม'):'เปิดไฟล์ .rpf ก่อนจึงจะบันทึกเป็น dlc.rpf ได้'}
+$('#saveRpf').onclick=()=>{if(!project.root)return toast('ยังไม่ได้เปิด RPF');guard('กำลังสร้าง dlc.rpf…',async()=>{const b=await project.exportBytes();await saveFile(b,'dlc.rpf');toast(`สร้าง dlc.rpf แล้ว (${kb(b.length)})`)})};
+$('#saveGlb').onclick=()=>{if(!model)return toast('ยังไม่มีโมเดล');guard('กำลังส่งออก GLB…',async()=>{const buf=await new Promise((ok,no)=>new GLTFExporter().parse(model,ok,no,{binary:true}));await saveFile(new Uint8Array(buf),'model.glb')})};
+// open
+const pick=()=>$('#fileIn').click();$('#openBtn').onclick=pick;$('#startBtn').onclick=pick;$('#fileIn').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)openAny(f)};
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 
-const viewport=document.querySelector('#viewport'), empty=document.querySelector('#emptyState');
-const scene=new THREE.Scene(); scene.background=new THREE.Color(0x101217);
-const camera=new THREE.PerspectiveCamera(48,1,.01,5000); camera.position.set(5,4,7);
-const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false}); renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.outputColorSpace=THREE.SRGBColorSpace; viewport.appendChild(renderer.domElement);
-const orbit=new OrbitControls(camera,renderer.domElement); orbit.enableDamping=true; orbit.target.set(0,1,0);
-scene.add(new THREE.HemisphereLight(0xffffff,0x303849,2));
-const key=new THREE.DirectionalLight(0xffffff,2.2); key.position.set(5,9,6); scene.add(key);
-const grid=new THREE.GridHelper(30,30,0x454b5b,0x272c36); scene.add(grid);
-const axes=new THREE.AxesHelper(2); scene.add(axes);
-const transform=new TransformControls(camera,renderer.domElement); scene.add(transform.getHelper()); transform.addEventListener('dragging-changed',e=>orbit.enabled=!e.value); transform.addEventListener('objectChange',updateFields);
-let selected=null, tool='select', currentView='perspective', imported=[];
-const raycaster=new THREE.Raycaster(), pointer=new THREE.Vector2();
-function resize(){const w=viewport.clientWidth,h=viewport.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/Math.max(h,1);camera.updateProjectionMatrix()}
-new ResizeObserver(resize).observe(viewport);resize();
-function animate(){requestAnimationFrame(animate);orbit.update();renderer.render(scene,camera)}animate();
-function toast(s){const t=document.querySelector('#toast');t.textContent=s;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2400)}
-function listObjects(){const el=document.querySelector('#objectList');el.innerHTML='';const items=[];scene.traverse(o=>{if(o.isMesh)items.push(o)});if(!items.length){el.innerHTML='<div class="muted">ยังไม่มีวัตถุในฉาก</div>';return}items.forEach((o,i)=>{const b=document.createElement('button');b.className='object-item'+(o===selected?' selected':'');b.textContent='◇ '+(o.name||`Mesh ${i+1}`);b.onclick=()=>select(o);el.appendChild(b)})}
-function select(o){selected=o;transform.detach();if(o&&o!==scene&&o.isObject3D){transform.attach(o);transform.setMode(tool==='select'?'translate':tool)}document.querySelector('#selectionStatus').textContent=o?.name||'ไม่ได้เลือกวัตถุ';listObjects();updateFields()}
-function updateFields(){const box=document.querySelector('#transformFields');if(!selected){box.innerHTML='<p class="muted">เลือกวัตถุก่อน</p>';return}const groups=[['ตำแหน่ง','position'],['การหมุน','rotation'],['ขนาด','scale']];box.innerHTML='';for(const [label,key] of groups){const g=document.createElement('div');g.className='field-group';g.textContent=label;['x','y','z'].forEach(axis=>{const row=document.createElement('label');row.className='axis-row';row.innerHTML=`<span>${axis.toUpperCase()}</span><input type="number" step="0.1" value="${selected[key][axis].toFixed(3)}">`;const input=row.querySelector('input');input.onchange=()=>{selected[key][axis]=Number(input.value);selected.updateMatrixWorld();};g.appendChild(row)});box.appendChild(g)}}
-function addPrimitive(type){let geo;if(type==='box')geo=new THREE.BoxGeometry(2,1,1);if(type==='sphere')geo=new THREE.SphereGeometry(0.8,32,20);if(type==='cylinder')geo=new THREE.CylinderGeometry(.65,.65,1.5,32);const mesh=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:type==='box'?0x5d83df:0x48b9a5,metalness:.25,roughness:.48}));mesh.name=type[0].toUpperCase()+type.slice(1);mesh.position.y=.8;scene.add(mesh);empty.hidden=true;select(mesh);listObjects();toast('เพิ่มวัตถุแล้ว')}
-document.querySelector('#addBox').onclick=()=>addPrimitive('box');document.querySelector('#addSphere').onclick=()=>addPrimitive('sphere');document.querySelector('#addCylinder').onclick=()=>addPrimitive('cylinder');
-document.querySelectorAll('.tool[data-tool]').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tool[data-tool]').forEach(x=>x.classList.remove('active'));b.classList.add('active');tool=b.dataset.tool;if(selected)transform.setMode(tool==='select'?'translate':tool)});
-document.querySelector('#deleteBtn').onclick=()=>{if(!selected)return toast('ยังไม่ได้เลือกวัตถุ');scene.remove(selected);selected=null;transform.detach();listObjects();updateFields();document.querySelector('#selectionStatus').textContent='ไม่ได้เลือกวัตถุ';if(!scene.children.some(x=>x.isMesh))empty.hidden=false};
-document.querySelector('#frameBtn').onclick=()=>{if(!selected)return;const box=new THREE.Box3().setFromObject(selected),center=box.getCenter(new THREE.Vector3()),size=box.getSize(new THREE.Vector3()).length();orbit.target.copy(center);camera.position.copy(center).add(new THREE.Vector3(size*1.2,size*.8,size*1.5));camera.updateProjectionMatrix()};
-document.querySelector('#gridBtn').onclick=()=>grid.visible=!grid.visible;
-document.querySelectorAll('.view').forEach(b=>b.onclick=()=>{document.querySelectorAll('.view').forEach(x=>x.classList.remove('active'));b.classList.add('active');const p=orbit.target.clone();const d=10;if(b.dataset.view==='top')camera.position.set(p.x,p.y+d,p.z+.001);if(b.dataset.view==='front')camera.position.set(p.x,p.y,p.z+d);if(b.dataset.view==='side')camera.position.set(p.x+d,p.y,p.z);if(b.dataset.view==='perspective')camera.position.set(p.x+7,p.y+5,p.z+8);camera.lookAt(p);orbit.update()});
-renderer.domElement.addEventListener('pointerdown',e=>{if(transform.dragging)return;const r=renderer.domElement.getBoundingClientRect();pointer.x=((e.clientX-r.left)/r.width)*2-1;pointer.y=-((e.clientY-r.top)/r.height)*2+1;raycaster.setFromCamera(pointer,camera);const meshes=[];scene.traverse(o=>{if(o.isMesh)meshes.push(o)});const hit=raycaster.intersectObjects(meshes,false)[0];if(hit)select(hit.object)});
-function hex(bytes){return [...bytes].map(x=>x.toString(16).padStart(2,'0').toUpperCase()).join(' ')}
-async function inspectRpf(file){const report=document.querySelector('#rpfReport');const head=new Uint8Array(await file.slice(0,32).arrayBuffer());const magic=String.fromCharCode(...head.slice(0,4));const isRpf7=magic==='RPF7';report.innerHTML=`<b>RPF Inspector</b><div class="rpf-kv"><span>ชื่อไฟล์</span><strong>${file.name.replace(/[&<>"']/g,'')}</strong><span>ขนาด</span><strong>${(file.size/1048576).toFixed(2)} MB</strong><span>Magic</span><strong>${magic.replace(/[^\x20-\x7E]/g,'·')||'อ่านไม่ได้'}</strong><span>ผลตรวจ</span><strong>${isRpf7?'พบลายเซ็น RPF7':'ไม่พบลายเซ็น RPF7 ที่ตำแหน่งแรก'}</strong></div><small>32 bytes แรก (Hex)</small><code>${hex(head)}</code><p class="notice-inline">${isRpf7?'ตรวจพบส่วนหัวที่สอดคล้องกับ RPF7 เบื้องต้น แต่ยังไม่ได้อ่านตารางไฟล์ภายในหรือคลายการบีบอัด/เข้ารหัส':'ไฟล์นี้อาจเป็น RPF รุ่นอื่น ไฟล์เสีย หรือมี wrapper ที่ไม่รู้จัก'}</p><p class="muted">สถานะ: ยังไม่สามารถแตกไฟล์ RPF, แสดง YFT เป็นโมเดล หรือเขียนกลับเป็น DLC ได้ในเวอร์ชันนี้</p>`;}
-setViewerHook((obj,name,stats)=>{obj.name=name;scene.add(obj);empty.hidden=true;select(obj);listObjects();document.querySelector('#sceneStatus').textContent='นำเข้าแล้ว • '+name;document.querySelector('.tab[data-panel="scene"]').click();document.querySelector('#frameBtn').click();toast('แสดงโมเดล '+name)});
-async function loadFile(file){const ext=file.name.split('.').pop().toLowerCase();imported.push({name:file.name,size:file.size,type:ext});document.querySelector('#fileInfo').innerHTML=imported.map(f=>`${f.name}<br>${(f.size/1024/1024).toFixed(2)} MB • ${f.type.toUpperCase()}`).join('<hr>');if(ext==='rpf'){await inspectRpf(file);await openRpfFile(file);return}if(ext==='yft'){try{const {root,stats}=await buildYft(new Uint8Array(await file.arrayBuffer()),file.name);root.name=file.name;scene.add(root);empty.hidden=true;select(root);listObjects();document.querySelector('#frameBtn').click();toast(`YFT: ${stats.parts} ชิ้น ${stats.verts.toLocaleString()} จุดยอด`)}catch(err){console.error(err);toast('เปิด YFT ไม่สำเร็จ: '+err.message)}return}if(['ydr','ydd','ytd','zip','fbx'].includes(ext)){toast(`${ext.toUpperCase()} ถูกเพิ่มในรายการแล้ว แต่ยังไม่มีตัวถอดรหัสเฉพาะทาง`);return}const url=URL.createObjectURL(file);try{let obj;if(ext==='glb'||ext==='gltf'){const gltf=await new GLTFLoader().loadAsync(url);obj=gltf.scene}else if(ext==='obj'){obj=await new OBJLoader().loadAsync(url)}else if(ext==='stl'){const geo=await new STLLoader().loadAsync(url);obj=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0x9aa8c4,metalness:.2,roughness:.6}));}else{toast('ชนิดไฟล์นี้ยังไม่รองรับ');return}obj.name=file.name;scene.add(obj);empty.hidden=true;select(obj);listObjects();document.querySelector('#sceneStatus').textContent='นำเข้าแล้ว • '+file.name;document.querySelector('#frameBtn').click();toast('นำเข้าโมเดลสำเร็จ')}catch(err){console.error(err);toast('เปิดไฟล์ไม่สำเร็จ: '+err.message)}finally{URL.revokeObjectURL(url)}}
-document.querySelector('#openBtn').onclick=()=>document.querySelector('#fileInput').click();document.querySelector('#emptyOpen').onclick=()=>document.querySelector('#fileInput').click();document.querySelector('#fileInput').onchange=e=>[...e.target.files].forEach(loadFile);
-document.querySelector('#exportBtn').onclick=()=>{const meshes=scene.children.filter(o=>o.isMesh||o.isGroup);if(!meshes.length)return toast('ไม่มีโมเดลสำหรับส่งออก');new GLTFExporter().parse(scene,result=>{const blob=new Blob([result],{type:'model/gltf-binary'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='model-studio-export.glb';a.click();URL.revokeObjectURL(a.href);toast('ส่งออก GLB แล้ว')},undefined,{binary:true,onlyVisible:true})};
-document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.querySelectorAll('.inspector-panel').forEach(x=>x.hidden=true);document.querySelector('#'+b.dataset.panel+'Panel').hidden=false});
-let installPrompt=null;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;document.querySelector('#installBtn').hidden=false});document.querySelector('#installBtn').onclick=async()=>{if(installPrompt){installPrompt.prompt();await installPrompt.userChoice;installPrompt=null}else toast('บน iPhone ให้ใช้ Safari > Share > Add to Home Screen')};
-if('serviceWorker'in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
-listObjects();
+$('#keyBtn').onclick=()=>$('#keyIn').click();
+$('#keyIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const buf=new Uint8Array(await f.arrayBuffer());const t=new TextDecoder().decode(buf).replace(/\s|0x/gi,'');
+ AESKEY=/^[0-9a-f]{64}$/i.test(t)?Uint8Array.from(t.match(/../g).map(h=>parseInt(h,16))):buf.length===32?buf:null;if(!AESKEY)throw new Error('AES key ต้องเป็นไฟล์ 32 ไบต์ หรือข้อความ hex 64 ตัว');
+ localStorage.setItem('gtav-aes',[...AESKEY].map(b=>b.toString(16).padStart(2,'0')).join(''));toast('บันทึก AES key ในเครื่องนี้แล้ว (ไม่ถูกอัปโหลด) — เปิด RPF ใหม่อีกครั้ง')}catch(x){toast(x.message)}};

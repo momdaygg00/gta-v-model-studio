@@ -1,3 +1,9 @@
+# v0.5.0 — new mobile UI
+- Whole UI rewritten: full-screen viewport + bottom sheet with 4 tabs (ไฟล์ / ชิ้นส่วน / แก้ไข / ส่งออก). Opening a .rpf scans nested RPFs, lists every .yft and opens the first car automatically.
+- Save as dlc.rpf (`rpf.js` buildRpf/exportArchive, `project.js`): unedited archive is written back byte-identical to the original (verified on a real 38 MB dlc.rpf). Files you "replace" in the Files tab (also inside nested RPFs) are written into the new dlc.rpf. Output is unencrypted (NONE/OPEN).
+- Tests: `DLC=dlc.rpf node test/write.test.mjs`, `YFT=file.yft node test/yft.test.mjs`, `node test/rpf.test.mjs`
+- NOT done: writing part moves/rotations/colours back into the YFT, textures (.ytd), skeleton/child parts. The UI itself has not been run in a real browser by the author — only the logic modules were tested in Node.
+
 # GTA V Model Studio — v0.4 prototype
 
 ## Added in v0.4
