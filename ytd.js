@@ -1,10 +1,13 @@
+/* Momday — © 2026 Momday. สงวนลิขสิทธิ์ / All rights reserved.
+   ออกแบบโดย Momday • พัฒนาโค้ดร่วมกับ Claude (Anthropic)
+   ห้ามคัดลอก ดัดแปลง หรือเผยแพร่ซ้ำโดยไม่ได้รับอนุญาตเป็นลายลักษณ์อักษรจาก Momday */
 // GTA V (legacy) texture dictionary (.ytd, RSC7 v13). Layout verified on a real file (51 textures). Level 0 only.
 const FMT={0x15:'bgra',0x1c:'a8',0x31545844:'dxt1',0x33545844:'dxt3',0x35545844:'dxt5'};
-export function parseYtd(res){const d=res.data,dv=new DataView(d.buffer,d.byteOffset,d.byteLength),sysSize=res.systemSize;
+export function parseYtd(res,base=0){const d=res.data,dv=new DataView(d.buffer,d.byteOffset,d.byteLength),sysSize=res.systemSize;
  const u16=o=>dv.getUint16(o,true),u32=o=>dv.getUint32(o,true);
- const ptr=o=>{const lo=u32(o),hi=u32(o+4);if(hi||!lo)return -1;const s=lo>>>28,off=lo&0x0FFFFFFF;return s===5?off:s===6?sysSize+off:-1};
+ const ptr=o=>{if(o<0||o+8>d.length)return -1;const lo=u32(o),hi=u32(o+4);if(hi||!lo)return -1;const s=lo>>>28,off=lo&0x0FFFFFFF,p=s===5?off:s===6?sysSize+off:-1;return p>=0&&p<d.length?p:-1};
  const cstr=o=>{let e=o;while(d[e]&&e-o<128)e++;return new TextDecoder().decode(d.subarray(o,e))};
- const arr=ptr(0x30),cnt=u16(0x38);if(arr<0||cnt>4096)throw new Error('ไม่ใช่ .ytd (โครงสร้างไม่ตรง)');const textures=new Map();
+ const arr=ptr(base+0x30),cnt=u16(base+0x38);if(arr<0||cnt>4096)throw new Error('ไม่ใช่ .ytd (โครงสร้างไม่ตรง)');const textures=new Map();
  for(let i=0;i<cnt;i++){const tp=ptr(arr+8*i);if(tp<0)continue;const nm=ptr(tp+0x28);if(nm<0)continue;const name=cstr(nm),f=u32(tp+0x58);
   textures.set(name.toLowerCase(),{name,width:u16(tp+0x50),height:u16(tp+0x52),format:FMT[f]||'0x'+f.toString(16),levels:d[tp+0x5D],data:ptr(tp+0x70)})}
  return{textures,decode:name=>decodeTexture(d,textures.get(String(name).toLowerCase()))}}

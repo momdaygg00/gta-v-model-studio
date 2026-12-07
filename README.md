@@ -1,3 +1,12 @@
+# v0.10.0
+- Tolerant loading: models are recognised by structure, not by the vtable tag, so YFT files written by other tools load. Also reads .ydr / .ydd (drawable finder) and embedded textures. Parts without a diffuse texture fall back to the first usable texture. Errors now show file type + first bytes.
+- Export any single part (or all visible parts of a file) as its own .yft/.ydr/.ydd (other parts are emptied), add it to the pack or save it. Add new files into any folder of the pack; remove or replace files; load a .yft into the pack.
+- "Free move" (✋): drag the part with the finger in every view; the old Move/Rotate/Scale gizmo stays.
+- Colours and stickers are baked into the part's own UV area of the game texture and written back to the .ytd on save (same size/format/mips). Texture import: "โหลดพื้นผิวเสริม (.ytd)".
+- Tests: export / delete / paint / ytd / write / mods (see test/).
+- Not verified: the UI in a real browser; .ydr/.ydd/other-tool YFT files from real mods (only the sample bike was available); loading the saved files inside GTA V. NG-encrypted RPF and Enhanced/Gen9 files are not supported.
+- Credits: © 2026 Momday, developed with Claude (Anthropic). See LICENSE. Source code on a public site can always be viewed by visitors; the notice is legal, not technical protection.
+
 # v0.9.0 — game textures
 - `ytd.js`: reads .ytd texture dictionaries (A8R8G8B8, A8, DXT1/3/5; level 0). `yft.js` now resolves shader -> DiffuseSampler texture name per part; `project.textureProvider` finds the texture in the .ytd files of the opened RPF. Verified on the sample dlc.rpf: 95/95 parts of the bike resolve to a decodable texture, decoded images checked by eye.
 - Parts are labelled with their texture name, e.g. "wave125s_mds · part_12 [hh]". Painting a part replaces its game texture; "↺ คืนพื้นผิวจากเกม" restores it.

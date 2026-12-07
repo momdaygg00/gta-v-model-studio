@@ -1,3 +1,6 @@
+/* Momday — © 2026 Momday. สงวนลิขสิทธิ์ / All rights reserved.
+   ออกแบบโดย Momday • พัฒนาโค้ดร่วมกับ Claude (Anthropic)
+   ห้ามคัดลอก ดัดแปลง หรือเผยแพร่ซ้ำโดยไม่ได้รับอนุญาตเป็นลายลักษณ์อักษรจาก Momday */
 // RPF7 reader + RSC7 resource info. No DOM; runs in browser and Node 18+.
 // Encryption: NONE/OPEN and AES (user-supplied 32-byte key). NG is detected but not supported.
 export const ENC={NONE:0,OPEN:0x4E45504F,AES:0x0FFFFFF9,NG:0x0FEFFFFF};
@@ -101,8 +104,8 @@ const asItem=(path,b)=>isRsc(b)?{path,kind:'res',stored:b,size:b.length,sysFlags
 export async function exportArchive(arc,edits=new Map(),prefix=''){const items=[],keys=[...edits.keys()];
  for(const e of arc.files){const key=prefix+e.path;
   if(keys.some(k=>k.startsWith(key+'>'))){const bytes=await exportArchive(await arc.openNested(e),edits,key+'>');items.push({path:e.path,kind:'bin',stored:bytes,size:0,usize:bytes.length})}
-  else if(edits.has(key))items.push(asItem(e.path,edits.get(key)));else items.push(await arc.rawItem(e))}
- for(const k of keys)if(k.startsWith(prefix)&&!k.slice(prefix.length).includes('>')&&!arc.files.some(f=>prefix+f.path===k))items.push(asItem(k.slice(prefix.length),edits.get(k)));
+  else if(edits.has(key)){const v=edits.get(key);if(v===null)continue;items.push(asItem(e.path,v))}else items.push(await arc.rawItem(e))}
+ for(const k of keys)if(k.startsWith(prefix)&&!k.slice(prefix.length).includes('>')&&edits.get(k)!==null&&!arc.files.some(f=>prefix+f.path===k))items.push(asItem(k.slice(prefix.length),edits.get(k)));
  return buildRpf(items,{encryption:arc.encryption===ENC.NONE?ENC.NONE:ENC.OPEN})}
 // ---- deflate (raw) compressor: native CompressionStream when available, else pure-JS LZ77 + dynamic Huffman ----
 const LB=[3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258],LX=[0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];

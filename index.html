@@ -1,13 +1,14 @@
 <!doctype html>
+<!-- Momday © 2026 — all rights reserved. Designed by Momday, developed with Claude (Anthropic). -->
 <html lang="th"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0a1020"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Momday"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>Momday</title><link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="styles.css">
+<meta name="author" content="Momday"><meta name="copyright" content="© 2026 Momday. All rights reserved."><title>Momday</title><link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="styles.css">
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 </head><body>
 <header id="top">
- <div class="brand"><span class="logo">M</span><div><b>Momday</b><small id="sub">v0.9.0</small></div></div><span id="title">ยังไม่มีไฟล์</span>
- <div class="acts"><button id="openBtn" class="pill">📂 เปิด</button><button id="addBtn" class="pill2">➕ อะไหล่</button><button id="undo">↶</button><button id="redo">↷</button><button id="layoutBtn">⊞</button><button id="expBtn" class="pill">💾 บันทึก</button></div>
+ <div class="brand"><span class="logo">M</span><div><b>Momday</b><small id="sub">v0.10.0</small></div></div><span id="title">ยังไม่มีไฟล์</span>
+ <div class="acts"><button id="openBtn" class="pill">📂 เปิด</button><button id="addBtn" class="pill2">➕ อะไหล่</button><button id="aboutBtn" title="เครดิต">ⓘ</button><button id="undo">↶</button><button id="redo">↷</button><button id="layoutBtn">⊞</button><button id="expBtn" class="pill">💾 บันทึก</button></div>
 </header>
 <main>
  <section id="views"><canvas id="cv"></canvas>
@@ -15,11 +16,11 @@
   <div class="vp" data-v="top"><span class="lbl">บน</span><button class="exp">⤢</button></div>
   <div class="vp" data-v="front"><span class="lbl">หน้า</span><button class="exp">⤢</button></div>
   <div class="vp" data-v="left"><span class="lbl">ซ้าย</span><button class="exp">⤢</button></div>
-  <nav id="dock"><button data-m="select" class="on"><i>➤</i>เลือก</button><button data-m="translate"><i>✥</i>ย้าย</button><button data-m="rotate"><i>⟳</i>หมุน</button><button data-m="scale"><i>⤢</i>ขนาด</button><button id="colBtn"><i>🎨</i>สี</button><button id="delBtn"><i>🗑</i>ลบ</button></nav>
+  <nav id="dock"><button data-m="select" class="on"><i>➤</i>เลือก</button><button data-m="translate"><i>✥</i>ย้าย</button><button data-m="rotate"><i>⟳</i>หมุน</button><button data-m="scale"><i>⤢</i>ขนาด</button><button data-m="free"><i>✋</i>อิสระ</button><button id="colBtn"><i>🎨</i>สี</button><button id="delBtn"><i>🗑</i>ลบ</button></nav>
   <div id="pop" hidden><div class="ph"><input id="popName" aria-label="ชื่อชิ้นส่วน"><button id="popX">✕</button></div><div class="pal" id="popPal"></div>
-   <div class="row"><button data-m="translate">ย้าย</button><button data-m="rotate">หมุน</button><button data-m="scale">ขนาด</button></div>
-   <div class="row"><button id="popImg">🖼 ลาย</button><button id="popHide">🙈 ซ่อน</button><button id="popDel">🗑 ลบ</button></div></div>
-  <div id="start"><div class="car">M</div><h1>Momday</h1><p>เปิด <b>dlc.rpf</b> หรือไฟล์ .yft / .glb / .obj / .stl</p><button id="startBtn" class="pill big">📂 เปิดไฟล์…</button><div id="startErr"></div></div>
+   <div class="row"><button data-m="translate">ย้าย</button><button data-m="rotate">หมุน</button><button data-m="scale">ขนาด</button><button data-m="free">✋ อิสระ</button></div>
+   <div class="row"><button id="popStk">🏷 สติกเกอร์</button><button id="popImg">🖼 ลาย</button><button id="popHide">🙈 ซ่อน</button><button id="popExp">💾 .yft</button><button id="popDel">🗑 ลบ</button></div></div>
+  <div id="start"><div class="car">M</div><h1>Momday</h1><p>เปิด <b>dlc.rpf</b> หรือไฟล์ .yft / .ydr / .ydd / .glb / .obj / .stl</p><button id="startBtn" class="pill big">📂 เปิดไฟล์…</button><div id="startErr"></div></div>
   <div id="busy" hidden><div class="spin"></div><span id="busyTxt">กำลังทำงาน…</span></div><div id="toast"></div></section>
  <aside id="panel"><div id="ptabs"><button data-t="scene" class="on">ชิ้นส่วน</button><button data-t="xf">ปรับ</button><button data-t="mat">สี/ลาย</button><button data-t="files">ไฟล์</button><button data-t="out">บันทึก</button></div>
   <div class="pbody">
@@ -29,14 +30,16 @@
     <div class="seg" id="target"><button data-g="one" class="on">ชิ้นนี้</button><button data-g="group">ทั้งกลุ่ม</button><button data-g="all">ทั้งคัน</button></div>
     <div class="pal" id="pal"></div><label class="fld">เลือกสีเอง <input type="color" id="color" value="#3b82f6"></label>
     <label class="fld">ความมัน <input type="range" id="rough" min="0" max="1" step=".05" value=".55"></label><label class="fld">โลหะ <input type="range" id="metal" min="0" max="1" step=".05" value=".25"></label>
-    <h3>ลายรูปภาพ</h3><div class="row"><button id="imgBtn">🖼 เลือกรูป</button><button id="imgDel">ลบลาย</button></div><div class="row" style="margin-top:6px"><button id="texBack">↺ คืนพื้นผิวจากเกม</button></div><label class="fld">ซ้ำลาย <input type="range" id="rep" min="1" max="10" step="1" value="1"></label>
+    <h3>สติกเกอร์ (บันทึกลงไฟล์รถได้)</h3><div class="row"><button id="stAdd" class="pill">🏷 เพิ่มสติกเกอร์</button><button id="stDone">เสร็จสิ้น</button></div><label class="fld">ขนาด <input type="range" id="stSize" min="0.02" max="1" step="0.01" value="0.2"></label><label class="fld">หมุน <input type="range" id="stRot" min="-180" max="180" step="1" value="0"></label><div class="row"><button id="stUndo">นำสติกเกอร์ล่าสุดของชิ้นนี้ออก</button></div><p class="note">กด “เพิ่มสติกเกอร์” เลือกรูป แล้วแตะบนชิ้นส่วนที่ต้องการวาง แตะที่อื่นเพื่อย้าย ใช้กับชิ้นที่มีพื้นผิวจากเกม</p><h3>ลายรูปภาพ (ดูในแอปเท่านั้น)</h3><div class="row"><button id="imgBtn">🖼 เลือกรูป</button><button id="imgDel">ลบลาย</button></div><div class="row" style="margin-top:6px"><button id="texBack">↺ คืนพื้นผิวจากเกม</button></div><label class="fld">ซ้ำลาย <input type="range" id="rep" min="1" max="10" step="1" value="1"></label>
     <p class="note">พื้นผิวจากเกมอ่านจากไฟล์ .ytd ในแพ็กเดียวกัน การลงสีจะแทนที่พื้นผิวของชิ้นนั้น (กด “คืนพื้นผิวจากเกม” เพื่อกลับ)</p></div>
-   <div class="pane" id="p-files" hidden><div id="models"></div><input id="q" type="search" placeholder="ค้นหาไฟล์ใน RPF"><div id="crumb"></div><div id="list"></div><button id="keyBtn">นำเข้า AES key (RPF ที่เข้ารหัส)</button><div id="errlog"></div></div>
-   <div class="pane" id="p-out" hidden><button id="saveRpf" class="pill big">บันทึกเป็น dlc.rpf</button><div id="editInfo" class="muted"></div><button id="saveGlb">ส่งออก GLB</button><p class="note">การลบชิ้นส่วน (🗑) จะถูกเขียนลงไฟล์ตอนกดบันทึก ส่วนการย้าย/หมุน/ขนาด/สี/ลาย ใช้ดูในแอปเท่านั้น ยังไม่เขียนลงไฟล์ ไฟล์ที่ “แทนที่” ในแท็บไฟล์ก็ถูกบันทึกด้วย</p></div>
+   <div class="pane" id="p-files" hidden><div id="models"></div><input id="q" type="search" placeholder="ค้นหาไฟล์ใน RPF"><div id="crumb"></div><div id="list"></div><h3>เพิ่มไฟล์เข้า RPF</h3><input id="addPath" type="search" placeholder="โฟลเดอร์ปลายทางในแพ็ก (เว้นว่าง = โฟลเดอร์ที่เปิดอยู่)"><button id="addToRpf">➕ เลือกไฟล์จากเครื่อง (.yft .ytd .meta …)</button><button id="extraYtdBtn">➕ โหลดพื้นผิวเสริม (.ytd) จากเครื่อง</button><button id="keyBtn">นำเข้า AES key (RPF ที่เข้ารหัส)</button><div id="scanLog" class="note"></div><div id="errlog"></div></div>
+   <div class="pane" id="p-out" hidden><button id="saveRpf" class="pill big">บันทึกเป็น dlc.rpf</button><div id="editInfo" class="muted"></div><button id="saveGlb">ส่งออก GLB</button><p class="note">ที่บันทึกลง dlc.rpf ได้: ชิ้นส่วนที่ลบ (🗑), สี และสติกเกอร์ (เขียนลงพื้นผิวเดิมของรถ), ไฟล์ที่แทนที่/เพิ่ม/ลบในแท็บไฟล์ ส่วนการย้าย/หมุน/ขนาดชิ้นส่วน และลายรูปแบบเดิม ใช้ดูในแอปเท่านั้น</p></div>
   </div></aside>
 </main>
 <footer id="status"><span id="stTxt">พร้อม</span><span id="hint"></span></footer>
-<div id="addDlg" hidden><div class="card"><div class="ph"><b>เพิ่มอะไหล่เข้าโมเดล</b><button id="addX">✕</button></div><div id="addList"></div><div class="row"><button id="addAll">เพิ่มของแต่งทั้งหมด</button><button id="addLocal" class="pill">📂 จากไฟล์ในเครื่อง</button></div><p class="note">ของแต่งเป็นไฟล์แยก (เช่น engine_1, frame_1) เกมเลือกใช้ตอนรัน แอปจึงไม่ใส่มาให้เอง เพิ่มได้ทีละชิ้นที่นี่</p></div></div>
+<div id="addDlg" hidden><div class="card"><div class="ph"><b>เพิ่มอะไหล่เข้าโมเดล</b><button id="addX">✕</button></div><input id="addQ" type="search" placeholder="ค้นหาโมเดล"><div id="addList"></div><label class="fld" style="margin:6px 0">ปลายทางในแพ็ก <select id="addTarget"></select></label><div class="row"><button id="addLoad">📥 โหลดไฟล์ .yft เข้าแพ็ก</button></div><div class="row" style="margin-top:6px"><button id="addAll">เพิ่มของแต่งทั้งหมด</button><button id="addLocal" class="pill">📂 จากไฟล์ในเครื่อง</button></div><p class="note">ของแต่งเป็นไฟล์แยก (เช่น engine_1, frame_1) เกมเลือกใช้ตอนรัน แอปจึงไม่ใส่มาให้เอง เพิ่มได้ทีละชิ้นที่นี่</p></div></div>
+<div id="expDlg" hidden><div class="card"><div class="ph"><b>ส่งออกเป็นไฟล์โมเดล</b><button id="expX">✕</button></div><input id="expName" type="search" aria-label="ชื่อไฟล์"><div id="expInfo" class="muted"></div><div class="row" style="margin-top:8px"><button id="expSave" class="pill">💾 บันทึกไฟล์</button><button id="expRpf">📦 เพิ่มเข้า RPF</button></div><p class="note">ไฟล์ที่ได้คงโครงสร้างเดิม มีเฉพาะชิ้นที่เลือก ชิ้นอื่นว่างเปล่า</p></div></div>
+<div id="aboutDlg" hidden><div class="card"><div class="ph"><b>Momday</b><button id="aboutX">✕</button></div><p>ออกแบบและเป็นเจ้าของโปรเจกต์โดย <b>Momday</b><br>พัฒนาโค้ดร่วมกับ <b>Claude</b> (Anthropic)</p><p class="muted">© 2026 Momday สงวนลิขสิทธิ์ ใช้งานผ่านเว็บได้ ห้ามคัดลอก ดัดแปลง หรือเผยแพร่ซ้ำซึ่งซอร์สโค้ดหรือส่วนใดส่วนหนึ่งโดยไม่ได้รับอนุญาต</p><p class="note">ไฟล์โมเดลและพื้นผิวที่คุณเปิดเป็นของเจ้าของเดิม แอปนี้ไม่ได้ให้ไฟล์เกมมาด้วย</p></div></div>
 <div id="rot" onclick="this.remove()">↻ หมุนเครื่องเป็นแนวนอนเพื่อใช้งานเต็มจอ (แตะเพื่อปิด)</div>
-<input id="fileIn" type="file" hidden><input id="addIn" type="file" hidden><input id="replIn" type="file" hidden><input id="keyIn" type="file" hidden><input id="imgIn" type="file" accept="image/*" hidden>
+<input id="extraYtdIn" type="file" multiple hidden><input id="addLoadIn" type="file" multiple hidden><input id="stIn" type="file" accept="image/*" hidden><input id="addRpfIn" type="file" multiple hidden><input id="fileIn" type="file" hidden><input id="addIn" type="file" hidden><input id="replIn" type="file" hidden><input id="keyIn" type="file" hidden><input id="imgIn" type="file" accept="image/*" hidden>
 <script type="module" src="app.js"></script></body></html>
