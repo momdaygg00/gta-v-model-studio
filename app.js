@@ -222,3 +222,5 @@ $('#addLoadIn').onchange=async e=>{const fs=[...e.target.files];e.target.value='
 $('#addBtn').addEventListener('click',fillTargets);$('#aboutBtn').onclick=()=>$('#aboutDlg').hidden=false;$('#aboutX').onclick=()=>$('#aboutDlg').hidden=true;
 
 console.info('%cMomday','font-weight:bold;color:#3b82f6','© 2026 Momday — developed with Claude (Anthropic). All rights reserved.');
+
+$('#panelBtn').onclick=()=>{document.body.classList.toggle('nopanel');inv()};

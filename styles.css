@@ -31,3 +31,22 @@ main{display:grid;grid-template-columns:1fr 300px;gap:8px;padding:0 8px 6px;min-
 #addDlg{position:fixed;inset:0;z-index:30;background:#000a;display:grid;place-items:center;padding:12px}#addDlg .card{width:min(520px,100%);max-height:90dvh;overflow:auto;background:#0d1730;border:1px solid var(--acc);border-radius:20px;padding:12px}#addDlg .ph{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
 #rot{display:none;position:fixed;left:8px;right:8px;top:calc(var(--st) + 56px);z-index:20;background:#000d;border:1px solid var(--acc);border-radius:12px;padding:10px;text-align:center}
 @media (orientation:portrait){#rot{display:block}main{grid-template-columns:1fr;grid-template-rows:1fr 40%}#views{grid-template:1fr/1fr}#views .vp:not(.act){display:none}}
+
+/* v0.10.1 — fit the screen: body grid must not grow with its widest child */
+html,body{width:100%;overflow:hidden}
+body{grid-template-columns:minmax(0,1fr)}
+#top,main,#status,#views,#panel{min-width:0}
+.brand{flex-shrink:0}.acts{flex:0 1 auto;min-width:0}
+main{grid-template-columns:minmax(0,1fr) clamp(210px,32vw,290px)}
+.nopanel main{grid-template-columns:minmax(0,1fr)}.nopanel #panel{display:none}
+@media (max-width:980px){#title{display:none}.acts{flex:1 1 auto;justify-content:flex-end}}
+@media (max-height:520px){
+ button{min-height:32px;padding:3px 9px;font-size:12px}
+ .logo{width:30px;height:30px;font-size:15px}#top{padding:4px 8px;gap:6px}.brand small{display:none}
+ main{gap:5px;padding:0 5px 4px}#views{gap:4px}
+ #ptabs{padding:5px;gap:3px}#ptabs button{padding:4px 6px;font-size:12px}.pbody{padding:0 8px 8px}
+ .item{padding:6px 8px;margin:4px 0}.item b{font-size:13px}.item small{font-size:11px}.item button{min-height:30px;padding:2px 8px;font-size:12px}
+ #dock{bottom:6px;padding:3px}#dock button{min-height:38px;padding:2px 8px;font-size:10px}#dock i{font-size:15px}
+ #pop{width:220px;padding:8px}#pop .row button{font-size:12px}.lbl{font-size:11px}.exp{min-height:26px}
+ input[type=search],#popName{min-height:32px;font-size:13px;padding:4px 10px;margin:4px 0}h3{margin:8px 0 2px}
+}
