@@ -1,3 +1,13 @@
+# v0.10.3 — อะไหล่ใหม่ลงทะเบียนเอง
+- `modkit.js` (ใหม่) + `project.js` (findMeta / modkitInfo / applyModReg): ตอนกดบันทึก อะไหล่ .yft ใหม่ที่เพิ่มเข้าแพ็ก (ชื่อไฟล์อะไรก็ได้) จะถูกเพิ่มเป็นตัวเลือกเพิ่มใน modkit ของรถใน carcols.meta อัตโนมัติ โดยก๊อปจากอะไหล่เดิมที่ชนิดตรงกัน (เดาจากชื่อไฟล์ หรือเลือกเองในหน้าเพิ่มอะไหล่). หา modkit ของรถจาก carvariations.meta จึงใช้ได้กับมอดรถทุกคัน ไม่ผูกกับชื่อรถ. carcols.meta ถูกแก้แบบข้อความ ส่วนอื่นของไฟล์ไม่เปลี่ยนแม้แต่ไบต์.
+- หน้าเพิ่มอะไหล่: เลือกปลายทางเป็นแพ็กอะไหล่ของรถให้อัตโนมัติ (แพ็กที่มีไฟล์ตรงกับชื่อใน modkit มากที่สุด); มีช่องติ๊กลงทะเบียน และช่องเลือกแบบอะไหล่.
+- แก้: ตัวเลือก "ปลายทางในแพ็ก" ถูกรีเซ็ตเป็นรากตอนกดโหลดไฟล์; "เพิ่มเข้า RPF" จากหน้าส่งออกลงรากแทนที่จะลงแพ็กอะไหล่.
+- Test: `DLC=dlc.rpf node test/modkit.test.mjs` (ผ่านกับ dlc.rpf ของ wave125s_mds). ยังไม่ทดสอบในเกมและในเบราว์เซอร์จริง.
+
+# v0.10.2
+- แก้ระบบอะไหล่: ปุ่ม "เพิ่ม" อะไหล่จาก RPF และ "จากไฟล์ในเครื่อง" เดิมเป็นการพรีวิวใน 3D เท่านั้น ไม่เคยถูกเขียนลง dlc.rpf. ตอนนี้ไฟล์ .yft/.ydr/.ydd จากเครื่องจะถูกเพิ่มเข้าแพ็กอัตโนมัติ (โฟลเดอร์เดียวกับรถหลัก) และเขียนตอนกดบันทึก; แท็บบันทึกแสดงรายการและคำเตือนสำหรับอะไหล่ที่ไม่ถูกบันทึก (.glb/.obj/.stl, พรีวิวจาก RPF, การย้าย/หมุน).
+- ยังไม่ทดสอบในเกม: เกมโหลดอะไหล่ผ่าน modkit (carcols.meta / vehicles.meta) ไม่ใช่แค่มีไฟล์ในแพ็ก.
+
 # v0.10.0
 - Tolerant loading: models are recognised by structure, not by the vtable tag, so YFT files written by other tools load. Also reads .ydr / .ydd (drawable finder) and embedded textures. Parts without a diffuse texture fall back to the first usable texture. Errors now show file type + first bytes.
 - Export any single part (or all visible parts of a file) as its own .yft/.ydr/.ydd (other parts are emptied), add it to the pack or save it. Add new files into any folder of the pack; remove or replace files; load a .yft into the pack.
