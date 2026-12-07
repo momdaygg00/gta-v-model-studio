@@ -98,14 +98,15 @@ function delSel(){if(!sel)return toast('แตะเลือกชิ้นส�
  par.remove(m);mark(true);select(null);op(()=>{par.add(m);mark(false);renderParts();inv()},()=>{par.remove(m);mark(true);if(sel===m)select(null);renderParts();inv()});renderParts();inv();
  status('ลบ '+nameOf(m)+' แล้ว'+(key?' — จะถูกเขียนลงไฟล์ตอนกดบันทึก':' (ไฟล์จากเครื่อง: ลบเฉพาะในแอป)')+' • ย้อนกลับได้')}
 $('#popDel').onclick=$('#delBtn').onclick=delSel;
+const destDir=()=>cur||(mainKey?mainKey.slice(0,Math.max(mainKey.lastIndexOf('>'),mainKey.lastIndexOf('/'))+1):'');
 const extOf=n=>((String(n).match(/\.(yft|ydr|ydd)$/i)||[])[1]||'yft').toLowerCase(),safe=s=>String(s).replace(/[^A-Za-z0-9_-]+/g,'_').replace(/^_+|_+$/g,'');let pend=null;
 async function exportParts(root,meshes,label){const key=root.userData.key,bytes=key?await project.extract(key):root.userData.src;if(!bytes)return toast('ส่งออกเป็นไฟล์โมเดลได้เฉพาะชิ้นที่มาจากไฟล์ .yft / .ydr / .ydd');
  const keep=new Set(meshes.map(m=>m.userData.geom).filter(g=>g!==undefined));if(!keep.size)return toast('ไม่มีชิ้นส่วนที่จะส่งออก');const ext=extOf(root.name);
  await guard('กำลังสร้างไฟล์ .'+ext+'…',async()=>{const r=await keepOnlyGeoms(bytes,keep);pend={bytes:r.bytes,name:`${safe((root.name||'part').replace(/\.\w+$/,''))}_${label}.${ext}`};$('#expName').value=pend.name;
-  $('#expInfo').textContent=`${r.kept} ชิ้น • ${kb(r.bytes.length)} • ปลายทางใน RPF: ${cur?cur.slice(0,-1).replace(/>/g,' › '):'ราก'}`;$('#expRpf').disabled=!project.root;$('#expDlg').hidden=false})}
+  $('#expInfo').textContent=`${r.kept} ชิ้น • ${kb(r.bytes.length)} • ปลายทางใน RPF: ${destDir()?destDir().replace(/[>\/]$/,'').replace(/>/g,' › '):'ราก'}`;$('#expRpf').disabled=!project.root;$('#expDlg').hidden=false})}
 $('#popExp').onclick=()=>{if(sel)exportParts(rootOf(sel),[sel],safe(sel.userData.label||'')||('part'+sel.userData.geom))};$('#expX').onclick=()=>$('#expDlg').hidden=true;
 $('#expSave').onclick=async()=>{if(!pend)return;await saveFile(pend.bytes,$('#expName').value.trim()||pend.name);status('บันทึก '+($('#expName').value||pend.name)+' แล้ว')};
-$('#expRpf').onclick=()=>{if(!pend||!project.root)return;const n=$('#expName').value.trim()||pend.name;project.replace(cur+n,pend.bytes);$('#expDlg').hidden=true;renderFiles();renderOut();toast('เพิ่ม '+n+' เข้า RPF แล้ว — กด “บันทึกเป็น dlc.rpf” ที่แท็บบันทึก')};
+$('#expRpf').onclick=()=>{if(!pend||!project.root)return;const n=$('#expName').value.trim()||pend.name;project.replace(destDir()+n,pend.bytes);$('#expDlg').hidden=true;renderFiles();renderOut();toast('เพิ่ม '+n+' เข้า RPF แล้ว — กด “บันทึกเป็น dlc.rpf” ที่แท็บบันทึก')};
 // ---------- tools & transform ----------
 function setTool(t){tool=t;$$('#dock [data-m],#pop [data-m]').forEach(b=>b.classList.toggle('on',b.dataset.m===t));const h=tc.getHelper();
  if(t==='select'||t==='free'||!sel){tc.detach();h.visible=false;tc.enabled=false}else{tc.setMode(t);tc.attach(sel);h.visible=true;tc.enabled=true}
@@ -137,7 +138,11 @@ async function yftFromRpf(key){const bytes=await project.extract(key);let tp=nul
  const ms=project.texMisses;texNote=ms&&ms.size?`\n\nพื้นผิวที่โหลดไม่ได้ ${ms.size} แบบ (ชิ้นนั้นจะเป็นสีเทา):\n`+[...ms].map(([n,r])=>'• '+n+' — '+r).join('\n'):'';if(texNote)toast(`พื้นผิวโหลดไม่ได้ ${ms.size} แบบ — ดูรายละเอียดที่แท็บไฟล์`);return root}
 async function loadMain(key){await guard('กำลังแปลงโมเดล…',async()=>{status('กำลังอ่าน '+key.split('>').pop()+' …');const root=await yftFromRpf(key);clearWorld();mainKey=key;attach(root,key);$('#title').textContent=project.name+' › '+root.name;setTool('select');frameAll();ptab('scene');status('โหลดแล้ว: '+$('#sub').textContent+' • พื้นผิวจากเกม '+(root.userData.tex||0)+' แบบ')})}
 async function toggleModel(key){if(loaded.has(key))return removeRoot(loaded.get(key));await guard('กำลังเพิ่มอะไหล่…',async()=>{const root=await yftFromRpf(key);attach(root,key);if(world.children.length===1)frameAll();status('เพิ่ม '+root.name+' แล้ว')});renderFiles();renderAdd()}
-async function addLocal(file){await guard('กำลังเพิ่มไฟล์…',async()=>{const root=await makeRoot(file,await file.arrayBuffer());attach(root,'local:'+file.name+':'+Date.now());if(world.children.length===1)frameAll();status('เพิ่ม '+file.name+' แล้ว')})}
+async function addLocal(file){await guard('กำลังเพิ่มไฟล์…',async()=>{const root=await makeRoot(file,await file.arrayBuffer());attach(root,'local:'+file.name+':'+Date.now());if(world.children.length===1)frameAll();
+ let note='';const gta=/\.(yft|ydr|ydd)$/i.test(file.name);
+ if(project.root&&mainKey&&gta&&root.userData.src){const j=Math.max(mainKey.lastIndexOf('>'),mainKey.lastIndexOf('/')),pk=mainKey.slice(0,j+1)+file.name,had=!project.isNew(pk);project.replace(pk,root.userData.src);root.userData.packKey=pk;renderOut();note=' • จะเขียนลงแพ็กที่ '+pk.replace(/>/g,' › ')+(had?' (แทนที่ไฟล์เดิม)':'')+' ตอนกดบันทึก'}
+ else if(project.root&&!gta)note=' • ไฟล์ .'+file.name.split('.').pop()+' ดูได้ในแอปเท่านั้น ไม่ถูกบันทึกลง dlc.rpf (ต้องแปลงเป็น .yft ก่อน)';
+ status('เพิ่ม '+file.name+' แล้ว'+note);if(note)toast(note.slice(3))})}
 async function openAny(file){const x=file.name.split('.').pop().toLowerCase();
  if(x==='rpf'){await guard('กำลังเปิด RPF…',async()=>{await project.open(file,AESKEY);$('#title').textContent=file.name;busy(true,'กำลังหารถใน RPF…');await tick();
   project.scanLog=[];models=await project.scanModels('',project.root,[],k=>$('#busyTxt').textContent='ตรวจ '+k);cur='';renderFiles();status(`${project.root.files.length} ไฟล์ • พบ ${models.length} โมเดล YFT`);
@@ -183,6 +188,9 @@ function renderOut(){if(!project.root){$('#editInfo').textContent='เปิด�
  const box=$('#editInfo');box.innerHTML='';const L=[];for(const [k,s] of project.del)if(s.size)L.push(`ลบ ${s.size} ชิ้นใน ${k.split('>').pop()} (รวมไฟล์ _hi คู่กันถ้ามี)`);
  const tx=collectTex();let nt=0;for(const m of tx.values())nt+=m.size;if(nt)L.push(`สี/สติกเกอร์ที่จะเขียนลงพื้นผิวรถ ${nt} แบบ (${[...tx.keys()].map(k=>k.split('>').pop()).join(', ')})`);
  L.forEach(t=>box.insertAdjacentHTML('beforeend','<div class="item"><div><b>'+esc(t)+'</b></div></div>'));
+ const W=[];for(const [k,r] of loaded){if(r===loaded.get(mainKey))continue;if(k.startsWith('local:')){if(!r.userData.packKey)W.push('⚠ '+r.name+' (ไฟล์จากเครื่อง) จะไม่ถูกบันทึกลง dlc.rpf — ทำได้เฉพาะ .yft/.ydr/.ydd และต้องเปิด RPF + เลือกรถหลักก่อน')}else W.push('ℹ '+r.name+' เป็นการพรีวิวเท่านั้น (ไฟล์นี้อยู่ในแพ็กอยู่แล้ว) — เกมจะแสดงเมื่อรถอ้างถึงผ่าน modkit เท่านั้น')}
+ if(W.length)W.push('ตำแหน่ง/หมุน/ขนาดของอะไหล่ที่ปรับในแอปยังไม่ถูกเขียนลงไฟล์');
+ W.forEach(t=>box.insertAdjacentHTML('beforeend','<div class="item"><div><small>'+esc(t)+'</small></div></div>'));
  for(const [k,v] of project.edits){const d=document.createElement('div');d.className='item';d.innerHTML=`<div><b>${v===null?'ลบออกจากแพ็ก':project.isNew(k)?'เพิ่ม':'แทนที่'} ${esc(k.split('>').pop())}</b><small>${esc(k.replace(/>/g,' › '))}</small></div>`;const b=document.createElement('button');b.textContent='ยกเลิก';b.onclick=()=>{project.dropEdit(k);renderOut();renderFiles();renderAdd()};d.appendChild(b);box.appendChild(d)}
  if(!box.children.length)box.textContent='ยังไม่มีการแก้ไข — จะบันทึกเหมือนไฟล์เดิม'}
 $('#saveRpf').onclick=()=>{if(!project.root)return toast('ยังไม่ได้เปิด RPF');guard('กำลังสร้าง dlc.rpf…',async()=>{status('กำลังแก้ไฟล์โมเดลและพื้นผิว แล้วบีบอัด…');await tick();const rep=await project.applyAll(project.del,collectTex());const b=await project.exportBytes();await saveFile(b,'dlc.rpf');
@@ -213,10 +221,10 @@ $('#stDone').onclick=()=>{stk.on=false;stk.entry=null;toast('เสร็จส�
 $('#stUndo').onclick=()=>{const info=sel&&infoOf(sel);if(!info)return toast('แตะเลือกชิ้นส่วนก่อน');for(let i=info.log.length-1;i>=0;i--)if(info.log[i].kind==='sticker'&&info.log[i].mesh===sel){info.log.splice(i,1);break}stk.entry=null;replay(info)};
 // ---------- delete from pack / load file into pack / credits ----------
 function removeEntry(key){project.remove(key);const r=loaded.get(key);if(r)removeRoot(r);renderFiles();renderAdd();renderOut();toast('ลบ '+key.split('>').pop()+' ออกจากแพ็กแล้ว — มีผลเมื่อกดบันทึก (ยกเลิกได้ที่แท็บบันทึก)')}
-function fillTargets(){const s=$('#addTarget'),opts=new Map([[cur,'โฟลเดอร์ที่เปิดอยู่ในแท็บไฟล์ ('+(cur?cur.slice(0,-1).replace(/>/g,' › '):'ราก')+')']]);for(const m of models){const v=m.where==='(ราก)'?'':m.where.replace(/ › /g,'>')+'>';if(!opts.has(v))opts.set(v,v?v.slice(0,-1).replace(/>/g,' › '):'ราก dlc.rpf')}
- s.innerHTML='';for(const [v,t] of opts){const o=document.createElement('option');o.value=v;o.textContent=t;s.appendChild(o)}}
-$('#addLoad').onclick=()=>{if(!project.root)return toast('เปิด RPF ก่อน');fillTargets();$('#addLoadIn').click()};
-$('#addLoadIn').onchange=async e=>{const fs=[...e.target.files];e.target.value='';const tgt=$('#addTarget').value||'';for(const f of fs){const key=tgt+f.name;project.replace(key,new Uint8Array(await f.arrayBuffer()));const x=f.name.split('.').pop().toLowerCase();
+function fillTargets(){const s=$('#addTarget'),prev=s.value,had=s.options.length>0,opts=new Map([[cur,'โฟลเดอร์ที่เปิดอยู่ในแท็บไฟล์ ('+(cur?cur.slice(0,-1).replace(/>/g,' › '):'ราก')+')']]);for(const m of models){const v=m.where==='(ราก)'?'':m.where.replace(/ › /g,'>')+'>';if(!opts.has(v))opts.set(v,v?v.slice(0,-1).replace(/>/g,' › '):'ราก dlc.rpf')}
+ s.innerHTML='';for(const [v,t] of opts){const o=document.createElement('option');o.value=v;o.textContent=t;s.appendChild(o)}if(had&&opts.has(prev))s.value=prev}
+let loadTgt='';$('#addLoad').onclick=()=>{if(!project.root)return toast('เปิด RPF ก่อน');loadTgt=$('#addTarget').value||'';$('#addLoadIn').click()};
+$('#addLoadIn').onchange=async e=>{const fs=[...e.target.files];e.target.value='';const tgt=loadTgt;for(const f of fs){const key=tgt+f.name;project.replace(key,new Uint8Array(await f.arrayBuffer()));const x=f.name.split('.').pop().toLowerCase();
   if(['yft','ydr','ydd'].includes(x)&&!models.some(m=>m.key===key))models.push({key,name:f.name,kind:x,where:tgt?tgt.slice(0,-1).replace(/>/g,' › '):'(ราก)',size:f.size,hi:/_hi\./i.test(f.name)});}
  renderAdd();renderFiles();renderOut();toast(`โหลด ${fs.length} ไฟล์เข้าแพ็กแล้ว — กด “เพิ่ม” เพื่อดูในฉาก และ “บันทึกเป็น dlc.rpf” เพื่อเขียนลงไฟล์`)};
 $('#addBtn').addEventListener('click',fillTargets);$('#aboutBtn').onclick=()=>$('#aboutDlg').hidden=false;$('#aboutX').onclick=()=>$('#aboutDlg').hidden=true;
