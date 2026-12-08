@@ -7,8 +7,8 @@
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 </head><body>
 <header id="top">
- <div class="brand"><span class="logo">M</span><div><b>Momday</b><small id="sub">v0.10.1</small></div></div><span id="title">ยังไม่มีไฟล์</span>
- <div class="acts"><button id="openBtn" class="pill">📂 เปิด</button><button id="addBtn" class="pill2">➕ อะไหล่</button><button id="panelBtn" title="ซ่อน/แสดงเมนูขวา">☰</button><button id="aboutBtn" title="เครดิต">ⓘ</button><button id="undo">↶</button><button id="redo">↷</button><button id="layoutBtn">⊞</button><button id="expBtn" class="pill">💾 บันทึก</button></div>
+ <div class="brand"><span class="logo">M</span><div><b>Momday</b><small id="sub">v0.11.0</small></div></div><span id="title">ยังไม่มีไฟล์</span>
+ <div class="acts"><button id="openBtn" class="pill">📂 เปิด</button><button id="saBtn" class="pill2" title="แปลงมอด GTA SA">🔄 แปลง SA</button><button id="addBtn" class="pill2">➕ อะไหล่</button><button id="panelBtn" title="ซ่อน/แสดงเมนูขวา">☰</button><button id="aboutBtn" title="เครดิต">ⓘ</button><button id="undo">↶</button><button id="redo">↷</button><button id="layoutBtn">⊞</button><button id="expBtn" class="pill">💾 บันทึก</button></div>
 </header>
 <main>
  <section id="views"><canvas id="cv"></canvas>
@@ -42,4 +42,15 @@
 <div id="aboutDlg" hidden><div class="card"><div class="ph"><b>Momday</b><button id="aboutX">✕</button></div><p>ออกแบบและเป็นเจ้าของโปรเจกต์โดย <b>Momday</b><br>พัฒนาโค้ดร่วมกับ <b>Claude</b> (Anthropic)</p><p class="muted">© 2026 Momday สงวนลิขสิทธิ์ ใช้งานผ่านเว็บได้ ห้ามคัดลอก ดัดแปลง หรือเผยแพร่ซ้ำซึ่งซอร์สโค้ดหรือส่วนใดส่วนหนึ่งโดยไม่ได้รับอนุญาต</p><p class="note">ไฟล์โมเดลและพื้นผิวที่คุณเปิดเป็นของเจ้าของเดิม แอปนี้ไม่ได้ให้ไฟล์เกมมาด้วย</p></div></div>
 <div id="rot" onclick="this.remove()">↻ หมุนเครื่องเป็นแนวนอนเพื่อใช้งานเต็มจอ (แตะเพื่อปิด)</div>
 <input id="extraYtdIn" type="file" multiple hidden><input id="addLoadIn" type="file" multiple hidden><input id="stIn" type="file" accept="image/*" hidden><input id="addRpfIn" type="file" multiple hidden><input id="fileIn" type="file" hidden><input id="addIn" type="file" hidden><input id="replIn" type="file" hidden><input id="keyIn" type="file" hidden><input id="imgIn" type="file" accept="image/*" hidden>
+<div id="saDlg" hidden><div class="card"><div class="ph"><b>แปลงมอด GTA San Andreas</b><button id="saX">✕</button></div>
+ <p class="muted">ใส่ไฟล์รถ SA แล้วกด “ดูโมเดล” (ขั้นที่ 1) และ “แปลงพื้นผิว” (ขั้นที่ 2: ได้ .ytd) ขั้นต่อไปคือแปลงตัวถังเป็น .yft และรวมเป็น dlc.rpf ซึ่งกำลังพัฒนา</p>
+ <div class="row"><button id="saPickDff">📂 เลือก .dff</button><button id="saPickTxd">🖼 เลือก .txd</button></div>
+ <div id="saInfo" class="muted" style="white-space:pre-wrap;margin:8px 0"></div>
+ <button id="saView" class="pill big" disabled>👁 ดูโมเดล</button>
+ <button id="saTex" disabled>🎨 แปลงพื้นผิว (.txd → .ytd ของ GTA V)</button>
+ <div id="saTexInfo" class="muted" style="white-space:pre-wrap;margin:6px 0"></div>
+ <input id="saYtdName" type="search" placeholder="ชื่อไฟล์ .ytd" aria-label="ชื่อไฟล์ ytd" hidden>
+ <div class="row" id="saTexRow" hidden><button id="saTexSave" class="pill">💾 บันทึก .ytd</button><button id="saTexRpf">📦 เพิ่มเข้า RPF</button></div>
+ <button id="saConvert" disabled>⚙ แปลงเป็น dlc.rpf (กำลังพัฒนา — ขั้นถัดไป)</button></div></div>
+<input id="saDffIn" type="file" hidden><input id="saTxdIn" type="file" hidden>
 <script type="module" src="app.js"></script></body></html>

@@ -1,3 +1,10 @@
+# v0.11.0 — GTA SA import (steps 1-2), merged with v0.10.3
+- Menu "🔄 แปลง SA": step 1 pick .dff (+ .txd) and view the model with textures (`rw.js`, `sa-view.js`); step 2 "🎨 แปลงพื้นผิว": converts a .txd into a brand-new GTA V .ytd (`ytdwrite.js`) that can be saved or added to the opened RPF.
+- Verified: real NRG-500 mod (104 parts, 736,140 vertices, 785,495 triangles, 17 textures; indices in range). The YTD builder rebuilt the real 51-texture wave125s_mds.ytd and every texture struct matches the real file field-for-field (except pointers), pixels equal, hashes sorted; the SA .txd (17 DXT1 textures) converts to 649 KB and decodes back pixel-identical.
+- Textures named by materials but missing from the .txd are listed (they may live in another .txd).
+- NOT done yet: converting the model to GTA V (.yft) and assembling the add-on dlc.rpf. The button is shown disabled on purpose. The .ytd was never loaded inside GTA V.
+- Tests: `DFF=x.dff TXD=x.txd node test/sa.test.mjs`, `DLC=dlc.rpf TXD=x.txd node test/ytdbuild.test.mjs`
+
 # v0.10.3 — อะไหล่ใหม่ลงทะเบียนเอง
 - `modkit.js` (ใหม่) + `project.js` (findMeta / modkitInfo / applyModReg): ตอนกดบันทึก อะไหล่ .yft ใหม่ที่เพิ่มเข้าแพ็ก (ชื่อไฟล์อะไรก็ได้) จะถูกเพิ่มเป็นตัวเลือกเพิ่มใน modkit ของรถใน carcols.meta อัตโนมัติ โดยก๊อปจากอะไหล่เดิมที่ชนิดตรงกัน (เดาจากชื่อไฟล์ หรือเลือกเองในหน้าเพิ่มอะไหล่). หา modkit ของรถจาก carvariations.meta จึงใช้ได้กับมอดรถทุกคัน ไม่ผูกกับชื่อรถ. carcols.meta ถูกแก้แบบข้อความ ส่วนอื่นของไฟล์ไม่เปลี่ยนแม้แต่ไบต์.
 - หน้าเพิ่มอะไหล่: เลือกปลายทางเป็นแพ็กอะไหล่ของรถให้อัตโนมัติ (แพ็กที่มีไฟล์ตรงกับชื่อใน modkit มากที่สุด); มีช่องติ๊กลงทะเบียน และช่องเลือกแบบอะไหล่.

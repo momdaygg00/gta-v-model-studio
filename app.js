@@ -10,6 +10,9 @@ import {STLLoader} from 'three/addons/loaders/STLLoader.js';
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
 import {Project} from './project.js';
 import {buildYft} from './yft-view.js';
+import {buildSa} from './sa-view.js';
+import {parseTxd} from './rw.js';
+import {buildYtd,txdToYtdTextures} from './ytdwrite.js';
 import {keepOnlyGeoms} from './edit.js';
 import {uvMask,fillMasked,stamp} from './paint.js';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
@@ -244,3 +247,24 @@ $('#addBtn').addEventListener('click',async()=>{tgtTouched=false;fillTargets();c
 console.info('%cMomday','font-weight:bold;color:#3b82f6','© 2026 Momday — developed with Claude (Anthropic). All rights reserved.');
 
 $('#panelBtn').onclick=()=>{document.body.classList.toggle('nopanel');inv()};
+// ---------- แปลงมอด GTA SA: ใส่ .dff + .txd แล้วดูโมเดล (ขั้นที่ 1) ----------
+const SA={dff:null,txd:null,dffName:'',txdName:''};
+const saInfo=m=>$('#saInfo').textContent=m;
+function saRefresh(){saInfo((SA.dff?'✓ DFF: '+SA.dffName+' ('+(SA.dff.length/1048576).toFixed(1)+' MB)':'ยังไม่ได้เลือก .dff')+'\n'+(SA.txd?'✓ TXD: '+SA.txdName+' ('+(SA.txd.length/1048576).toFixed(1)+' MB)':'ยังไม่ได้เลือก .txd (ไม่บังคับ แต่จะไม่มีพื้นผิว)'));$('#saView').disabled=!SA.dff;$('#saTex').disabled=!SA.txd}
+$('#saBtn').onclick=()=>{saRefresh();$('#saDlg').hidden=false};$('#saX').onclick=()=>$('#saDlg').hidden=true;
+$('#saPickDff').onclick=()=>$('#saDffIn').click();$('#saPickTxd').onclick=()=>$('#saTxdIn').click();
+$('#saDffIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;SA.dff=new Uint8Array(await f.arrayBuffer());SA.dffName=f.name;saRefresh()};
+$('#saTxdIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;SA.txd=new Uint8Array(await f.arrayBuffer());SA.txdName=f.name;saRefresh()};
+$('#saView').onclick=async()=>{if(!SA.dff)return;$('#saDlg').hidden=true;await guard('กำลังอ่านโมเดล GTA SA…',async()=>{const {root,stats}=buildSa(SA.dff,SA.txd,SA.dffName);clearWorld();attach(root,'local:sa:'+SA.dffName);$('#title').textContent=SA.dffName;setTool('select');frameAll();ptab('scene');
+ const miss=stats.missing.length?` • พื้นผิวที่ไม่พบใน TXD: ${stats.missing.length} (${stats.missing.slice(0,6).join(', ')}${stats.missing.length>6?'…':''})`:'';
+ status(`SA: ${stats.parts} ชิ้น • ${stats.verts.toLocaleString()} จุดยอด • ${Math.round(stats.tris).toLocaleString()} สามเหลี่ยม • พื้นผิว ${stats.textures}/${stats.used.length}`+miss);
+ if(stats.missing.length)$('#errlog').textContent='พื้นผิวที่วัสดุอ้างถึงแต่ไม่อยู่ในไฟล์ .txd นี้ (อาจอยู่ใน .txd อื่นของมอด):\n'+stats.missing.join(', ')})};
+// ขั้นที่ 2: แปลงพื้นผิว SA (.txd) -> GTA V (.ytd)
+let saYtd=null;const saBase=()=>((SA.txdName||SA.dffName||'sa').replace(/\.\w+$/,'').replace(/[^A-Za-z0-9_-]+/g,'_'))||'sa';
+$('#saTex').onclick=()=>guard('กำลังแปลงพื้นผิว…',async()=>{const txd=parseTxd(SA.txd),r=await buildYtd(txdToYtdTextures(txd));saYtd=r.bytes;const nm=($('#saYtdName').value||'').trim()||saBase()+'.ytd';$('#saYtdName').value=nm;$('#saYtdName').hidden=false;$('#saTexRow').hidden=false;
+ $('#saTexInfo').textContent=`แปลงแล้ว ${r.stats.count} พื้นผิว • ไฟล์ ${kb(r.bytes.length)} (ก่อนบีบ ${kb(r.stats.systemSize+r.stats.graphicsSize)})`+(r.stats.tooBigForRpf?'\n⚠ ใหญ่เกิน 16 MB ใส่ลงใน RPF ไม่ได้ (บันทึกเป็นไฟล์ได้)':'');status('แปลงพื้นผิว SA → .ytd เสร็จ: '+r.stats.count+' พื้นผิว')});
+const saYtdName=()=>(($('#saYtdName').value||'').trim()||saBase()+'.ytd').replace(/(\.ytd)?$/i,'.ytd');
+$('#saTexSave').onclick=async()=>{if(!saYtd)return;await saveFile(saYtd,saYtdName());status('บันทึก '+saYtdName()+' แล้ว')};
+$('#saTexRpf').onclick=()=>{if(!saYtd)return;if(!project.root)return toast('เปิด dlc.rpf ก่อน (ปุ่ม 📂 เปิด) จึงจะเพิ่มเข้า RPF ได้');
+ const base=project.ytds.find(k=>!k.startsWith('extra:')),dir=base&&base.includes('>')?base.slice(0,base.lastIndexOf('>')+1):(typeof cur==='string'?cur:''),key=dir+saYtdName();
+ project.replace(key,saYtd);$('#saDlg').hidden=true;if(typeof renderFiles==='function')renderFiles();if(typeof renderOut==='function')renderOut();toast('เพิ่ม '+saYtdName()+' เข้า RPF แล้ว ('+(dir?dir.slice(0,-1).replace(/>/g,' › '):'ราก')+') — กดบันทึกเป็น dlc.rpf ที่แท็บบันทึก')};
