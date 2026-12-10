@@ -51,3 +51,4 @@ main{grid-template-columns:minmax(0,1fr) clamp(210px,32vw,290px)}
  input[type=search],#popName{min-height:32px;font-size:13px;padding:4px 10px;margin:4px 0}h3{margin:8px 0 2px}
 }
 #saDlg{position:fixed;inset:0;z-index:32;background:#000a;display:grid;place-items:center;padding:12px}#saDlg .card{width:min(480px,100%);max-height:92dvh;overflow:auto;background:#0d1730;border:1px solid var(--acc);border-radius:20px;padding:12px}#saDlg .ph{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}#saDlg .row{margin:6px 0}#saDlg>.card>button{width:100%;margin-top:6px}
+#saBaseSel{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:6px;max-width:60%;min-height:36px;font-size:14px}

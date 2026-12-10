@@ -1,3 +1,10 @@
+# v0.12.0 — GTA SA bike -> GTA V add-on (dlc.rpf)
+- "🔄 แปลง SA" -> pick .dff (+ .txd), choose the donor vehicle from the opened pack and a new model name, press "แปลงเป็น dlc.rpf".
+- `sa2yft.js` builds the GTA V .yft INSIDE the donor's .yft (skeleton, physics, shader group untouched): SA parts are merged per texture, welded when needed to fit (~330k vertices), written as new buffers in the graphics segment (own page flags + PagesInfo), one cloned `vehicle_mesh` shader per texture; bounds updated. `ytdwrite.js` + `sa2yft.buildSaYtd` build the .ytd (SA textures + solid-colour textures for untextured/missing materials). `addon.js` renames the donor pack everywhere (content.xml, setup2.xml, *.meta), removes the donor's mods rpf and clears its kit link.
+- Verified on the real NRG-500 (594,881 used vertices -> 330,050, 27 geometries, 25 shaders; 14.3 MB .yft; 29.3 MB pack reopened: names, metas, textures 27/27). Every changed byte lies in the old geometry buffers or a known patched struct.
+- NOT verified: loading in GTA V, and the UI in a real browser. Known limits: all parts are bound to the body bone (wheels do not spin/steer); handling/physics/collision come from the donor; the donor's own mod parts are removed; cars need a car donor; tinted SA materials are converted without the tint.
+- Tests: `test/sa2yft.test.mjs`, `test/addon.test.mjs`, `test/ytdbuild.test.mjs`, `test/sa.test.mjs`
+
 # v0.11.0 — GTA SA import (steps 1-2), merged with v0.10.3
 - Menu "🔄 แปลง SA": step 1 pick .dff (+ .txd) and view the model with textures (`rw.js`, `sa-view.js`); step 2 "🎨 แปลงพื้นผิว": converts a .txd into a brand-new GTA V .ytd (`ytdwrite.js`) that can be saved or added to the opened RPF.
 - Verified: real NRG-500 mod (104 parts, 736,140 vertices, 785,495 triangles, 17 textures; indices in range). The YTD builder rebuilt the real 51-texture wave125s_mds.ytd and every texture struct matches the real file field-for-field (except pointers), pixels equal, hashes sorted; the SA .txd (17 DXT1 textures) converts to 649 KB and decodes back pixel-identical.

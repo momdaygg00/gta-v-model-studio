@@ -11,7 +11,9 @@ import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
 import {Project} from './project.js';
 import {buildYft} from './yft-view.js';
 import {buildSa} from './sa-view.js';
-import {parseTxd} from './rw.js';
+import {parseTxd,parseDff} from './rw.js';
+import {prepareSa,convertToYft,buildSaYtd} from './sa2yft.js';
+import {buildAddonPack,safeModelName} from './addon.js';
 import {buildYtd,txdToYtdTextures} from './ytdwrite.js';
 import {keepOnlyGeoms} from './edit.js';
 import {uvMask,fillMasked,stamp} from './paint.js';
@@ -250,7 +252,7 @@ $('#panelBtn').onclick=()=>{document.body.classList.toggle('nopanel');inv()};
 // ---------- แปลงมอด GTA SA: ใส่ .dff + .txd แล้วดูโมเดล (ขั้นที่ 1) ----------
 const SA={dff:null,txd:null,dffName:'',txdName:''};
 const saInfo=m=>$('#saInfo').textContent=m;
-function saRefresh(){saInfo((SA.dff?'✓ DFF: '+SA.dffName+' ('+(SA.dff.length/1048576).toFixed(1)+' MB)':'ยังไม่ได้เลือก .dff')+'\n'+(SA.txd?'✓ TXD: '+SA.txdName+' ('+(SA.txd.length/1048576).toFixed(1)+' MB)':'ยังไม่ได้เลือก .txd (ไม่บังคับ แต่จะไม่มีพื้นผิว)'));$('#saView').disabled=!SA.dff;$('#saTex').disabled=!SA.txd}
+function saRefresh(){saInfo((SA.dff?'✓ DFF: '+SA.dffName+' ('+(SA.dff.length/1048576).toFixed(1)+' MB)':'ยังไม่ได้เลือก .dff')+'\n'+(SA.txd?'✓ TXD: '+SA.txdName+' ('+(SA.txd.length/1048576).toFixed(1)+' MB)':'ยังไม่ได้เลือก .txd (ไม่บังคับ แต่จะไม่มีพื้นผิว)'));$('#saView').disabled=!SA.dff;$('#saTex').disabled=!SA.txd;saPrepConvert()}
 $('#saBtn').onclick=()=>{saRefresh();$('#saDlg').hidden=false};$('#saX').onclick=()=>$('#saDlg').hidden=true;
 $('#saPickDff').onclick=()=>$('#saDffIn').click();$('#saPickTxd').onclick=()=>$('#saTxdIn').click();
 $('#saDffIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;SA.dff=new Uint8Array(await f.arrayBuffer());SA.dffName=f.name;saRefresh()};
@@ -268,3 +270,24 @@ $('#saTexSave').onclick=async()=>{if(!saYtd)return;await saveFile(saYtd,saYtdNam
 $('#saTexRpf').onclick=()=>{if(!saYtd)return;if(!project.root)return toast('เปิด dlc.rpf ก่อน (ปุ่ม 📂 เปิด) จึงจะเพิ่มเข้า RPF ได้');
  const base=project.ytds.find(k=>!k.startsWith('extra:')),dir=base&&base.includes('>')?base.slice(0,base.lastIndexOf('>')+1):(typeof cur==='string'?cur:''),key=dir+saYtdName();
  project.replace(key,saYtd);$('#saDlg').hidden=true;if(typeof renderFiles==='function')renderFiles();if(typeof renderOut==='function')renderOut();toast('เพิ่ม '+saYtdName()+' เข้า RPF แล้ว ('+(dir?dir.slice(0,-1).replace(/>/g,' › '):'ราก')+') — กดบันทึกเป็น dlc.rpf ที่แท็บบันทึก')};
+// ขั้นที่ 3: แปลงเป็นมอดแอดออน GTA V (dlc.rpf) โดยใช้รถฐานจากแพ็กที่เปิดอยู่
+let saPack=null;
+function saPrepConvert(){const sel=$('#saBaseSel'),list=(typeof models!=='undefined'?models:[]).filter(m=>m.kind==='yft'&&!m.hi);sel.innerHTML='';
+ if(!project.root||!list.length){sel.innerHTML='<option value="">เปิด dlc.rpf ของรถฐานก่อน (ปุ่ม 📂 เปิด)</option>';sel.disabled=true;$('#saConvert').disabled=true;return}
+ sel.disabled=false;for(const m of list){const o=document.createElement('option');o.value=m.key;o.textContent=m.name+' — '+m.where;if(m.key===mainKey)o.selected=true;sel.appendChild(o)}
+ if(!$('#saName').value&&SA.dffName)$('#saName').value=safeModelName(SA.dffName.replace(/_\d+(?=\.)/,''));$('#saConvert').disabled=!SA.dff}
+$('#saConvert').onclick=()=>guard('กำลังแปลงเป็นมอด GTA V…',async()=>{const base=$('#saBaseSel').value;if(!base||!SA.dff)return toast('เลือกไฟล์ .dff และเปิดรถฐานก่อน');
+ const name=safeModelName($('#saName').value||SA.dffName),prog=m=>{$('#busyTxt').textContent=m},step=async m=>{prog(m);await tick()};
+ await step('อ่านโมเดล SA…');const txd=SA.txd?parseTxd(SA.txd):[],{groups,notes}=prepareSa(parseDff(SA.dff),txd);if(!groups.length)throw new Error('ไม่พบเรขาคณิตในไฟล์ .dff');
+ await step('แปลงโมเดลหลัก…');const lo=await convertToYft(await project.baseBytes(base),groups,{onProgress:prog});
+ const i=base.lastIndexOf('>'),hiKey=base.slice(0,i+1)+base.slice(i+1).replace(/\.yft$/i,'_hi.yft');let hiBase=null;try{hiBase=await project.baseBytes(hiKey)}catch{}
+ let hi=null;if(hiBase){await step('แปลงโมเดล _hi…');hi=(await convertToYft(hiBase,groups,{onProgress:prog})).bytes}
+ await step('สร้างพื้นผิว .ytd…');const ytd=await buildSaYtd(txd,lo.texNames);
+ await step('ประกอบ dlc.rpf…');const pack=await buildAddonPack(project,{baseKey:base,newName:name,yft:lo.bytes,hi,ytd:ytd.bytes});saPack=pack.bytes;
+ const S=lo.stats,L=[`✓ สร้างแพ็กสำเร็จ ${kb(pack.bytes.length)} — รถ “${pack.info.newName}” (ฐาน: ${pack.info.baseName})`,
+  `โมเดล: ${S.originalVertices.toLocaleString()} → ${S.vertices.toLocaleString()} จุดยอด${S.weldResolution?' (รวมจุดที่ใกล้กันเพื่อให้พอดีขนาดไฟล์)':''} • ${S.used} ชิ้น • พื้นผิว ${ytd.stats.count}${hi?' • มีไฟล์ _hi':''}`];
+ if(notes.missing.size)L.push('พื้นผิวที่ไม่พบใน TXD (ใช้สีทึบแทน): '+[...notes.missing].slice(0,8).join(', ')+(notes.missing.size>8?'…':''));
+ if(notes.tinted)L.push(`วัสดุที่มีสีเคลือบทับพื้นผิว ${notes.tinted} อัน — แปลงโดยไม่ใส่สีเคลือบ`);
+ L.push('⚠ ยังไม่ได้ทดสอบในเกม GTA V • ล้อไม่หมุน/เลี้ยว (ทุกชิ้นผูกกับกระดูกตัวถัง) • ค่าขับขี่ ฟิสิกส์ และการชน มาจากรถฐาน • ไฟล์ของแต่งของรถฐานถูกตัดออก');
+ $('#saOut').textContent=L.join('\n');$('#saSavePack').hidden=false;status('แปลงเป็น dlc.rpf เสร็จ ('+kb(pack.bytes.length)+')')});
+$('#saSavePack').onclick=async()=>{if(!saPack)return;await saveFile(saPack,'dlc.rpf');status('บันทึก dlc.rpf แล้ว')};
