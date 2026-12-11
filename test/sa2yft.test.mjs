@@ -10,6 +10,7 @@ console.log('ผลลัพธ์: ใช้',S.used,'/',S.slots,'ช่อง 
 assert(r.bytes.length<=0xFFFFFE,'ต้องไม่เกิน 16 MB');
 const res=await readResource(r.bytes),res0=await readResource(base);
 const fsz=f=>{const ss=f&15,q=((f>>27)&1)+(((f>>26)&1)<<1)+(((f>>25)&1)<<2)+(((f>>24)&1)<<3)+(((f>>17)&0x7F)<<4)+(((f>>11)&0x3F)<<5)+(((f>>7)&15)<<6)+(((f>>5)&3)<<7)+(((f>>4)&1)<<8);return(0x200<<ss)*q},pg=f=>((f>>27)&1)+((f>>26)&1)+((f>>25)&1)+((f>>24)&1)+((f>>17)&0x7F)+((f>>11)&0x3F)+((f>>7)&15)+((f>>5)&3)+((f>>4)&1);
+if(r.stats.inline){console.log('ผู้ให้ (donor) เก็บทุกอย่างใน system — ตรวจโครงสร้างใน test/inline.test.mjs');process.exit(0)}
 assert.equal(res.sysFlags,res0.sysFlags);assert.equal(res.systemSize,res0.systemSize);assert.equal(res.graphicsSize,fsz(res.gfxFlags));assert.equal(res.gfxFlags>>>28,res0.gfxFlags>>>28);assert.equal(res.data.length,res.systemSize+res.graphicsSize);assert.equal(res.version,res0.version);
 const piPtr=ctxOf(res).ptr(0x08);assert.equal(res.data[piPtr+9],pg(res.gfxFlags),'PagesInfo ต้องตรงกับจำนวนหน้า graphics');const P=res.graphicsSize/pg(res.gfxFlags);
 console.log('graphics',(res.graphicsSize/1048576).toFixed(1),'MB =',pg(res.gfxFlags),'หน้า x',P/1024,'KB | system',(res.systemSize/1048576).toFixed(1),'MB (เท่าเดิม)');
