@@ -1,3 +1,50 @@
+# v0.15.0 — slim bundled donor (fits GitHub's 25 MB upload limit), donor registry, car parts, sticker drag
+- The bundled donor is now `donor/bike_wave.rpf` (2.9 MB instead of 38 MB): the Wave pack with the old high-LOD geometry buffers zeroed (`stripDonorYft`, slot 0 is kept because its triangle winding decides whether SA faces are flipped) and every texture the donor's shaders do not reference by name zeroed (`stripDonorYtd`). Converting from it gives byte-identical .yft output to converting from the full donor (checked). Delete the old `donor/wave125s_mds.rpf` from the repo.
+- Donor registry (`donors.js`): built-in bike donor + any dlc.rpf the user adds once with "เพิ่มรถฐานของฉัน" (kept in IndexedDB). "อัตโนมัติ" picks the donor by vehicle kind (SA wheel frames: 2 = bike, 4 = car; donor wheel bones decide the donor's kind). A car needs a car donor (none bundled yet).
+- Cars: SA door_lf/rf/lr/rr, bonnet, boot, bump_front/rear dummies are skinned to the donor bones door_dside_f / door_pside_f / door_dside_r / door_pside_r / bonnet / boot / bumper_f / bumper_r when the donor has them (untested: no car donor yet).
+- Editor: a placed sticker can be dragged; painting a part that has no game texture now says it is preview-only. `test/paintbake.test.mjs`: paint + sticker baked into the converted car's own texture keep the .ytd structure.
+
+# v0.14.0 — SA conversion: spinning wheels, fitted to the donor, sharper stickers
+- Runner results: v0.13.2 spawns (full model); stickers were soft.
+- Wheels: SA frames named wheel_front / wheel_rear (or wheel_lf/rf/lb/rb/lr/rr, also *_dummy) and everything below them are tagged; their vertices are skinned (blend index, byte 2) to the donor's wheel bones `wheel_lf` / `wheel_lr` (...`rf`/`rr`), so the game spins them. Parts under `forks_front` follow the donor's `forks_l` bone (steering/suspension). Everything else stays on the chassis bone.
+- Fit: the SA model is scaled / pitched / shifted (y-z plane) so its wheel centres land exactly on the donor's wheel bones (NRG-500: scale 1.029, 2.3 deg) -> rider seat and ground contact line up with the donor's skeleton. Read from the donor skeleton by bone name (`readSkeleton`).
+- Stickers: vertices are only welded when their uv lies in the same 1/128 cell (was 1/32). If the target cannot be reached the grid is coarsened step by step (128 -> 48 -> 16 -> 4).
+- `test/inline.test.mjs` also checks the blend indices (wheel bones receive vertices).
+
+# v0.13.2 — SA conversion: the .ytd is the donor's own dictionary with the new textures dropped into its slots
+- Runner results: v4 yft + a freshly built .ytd failed; the same yft with the donor's .ytd spawned (T1/T2); even the donor yft with our built .ytd hung (P1) -> the from-scratch .ytd builder is not accepted by the runner, whatever the content (solid colours: error, DXT: hang).
+- `fillDonorYtd` (sa2yft.js): keeps the donor .ytd byte-for-byte (flags, page layout, structure, other textures) and puts each new texture into a donor slot big enough for it (data, size, format, mips, name), then re-sorts the hash / pointer arrays. `buildSaYtd(txd, names, donorYtd)` falls back to the old builder only if it does not fit.
+- Test: `DLC=... DFF=... TXD=... node test/ytdfill.test.mjs`.
+
+# v0.13.0 — SA conversion: shader blocks keep their full size, built-in donor car, one-tap convert
+- Test results from the runner: geometry-only pack spawned the bike; shaders-only pack gave "Invalid fixup ... 0x7015560005". So the cloned shaders were the problem.
+- Cause: a shader's parameter block is `ParameterDataSize` bytes (u16 at shader+0x16: 592 for 17 params) — more than params + hashes (548). Clones only reserved 548, so the next object (e.g. the next clone's texture stub) sat inside the range the game writes runtime pointers into -> heap address in a stub name pointer -> fatal fixup. Now the full size is reserved and zero-filled.
+- `test/inline.test.mjs` checks that no shader object, parameter block (full size), texture stub or buffer overlaps another.
+- App: the SA dialog now needs only a .dff and a .txd. The donor car (Honda Wave 125S pack, `donor/wave125s_mds.rpf`) is bundled and loaded on demand; opening another dlc.rpf as donor is still possible from the drop-down.
+
+# v0.12.4 — diagnostics
+- `convertToYft(..., {mode})`: 'full' (default), 'shadersOnly' (donor geometry untouched, clones placed in zero gaps outside the geometry buffers) and 'geomOnly' (new geometry, donor shaders / textures untouched). Used to find which part of a converted .yft makes the game hang.
+
+# v0.12.3 — SA conversion: every slot keeps its own vertex declaration (fix: "Invalid fixup, address 0x128b20007 is neither virtual nor physical")
+- Cause: the donor has one 16-byte vertex declaration per geometry slot (95 distinct pointers). The converter pointed all slots at ONE declaration, the same "object referenced several times" mistake as the texture stubs in v0.12.2.
+- Now each slot keeps its own declaration and gets the donor layout copied into it in place.
+- `test/inline.test.mjs` also checks that no pointer in the geometry / vertex-buffer / index-buffer structs is shared and that the counts and pointers stored in those structs agree.
+
+# v0.12.2 — SA conversion: every cloned shader now owns ALL its texture stubs (fix: "Fatal Error: Resource 'nrg500': Invalid fixup, address 0x7014d29b40 is neither virtual nor physical")
+- Cause (from the runner's error message): the donor's vehicle_mesh shader has 4 texture slots (diffuse/normal/spec/...), each with its OWN 0x80-byte stub. The converter cloned only the diffuse stub; the other slots of every clone kept pointing at the donor's stubs, so one stub was referenced by dozens of shaders and the game fixed its name pointer up many times -> an already fixed (host) address -> fatal error. (Also affected v0.12.0.)
+- Now each clone copies every texture stub (and its name string) for all texture slots.
+- Test: `test/inline.test.mjs` now asserts that no shader / parameter block / texture stub / name is referenced twice (verified: fails on v0.12.1 code, passes now).
+- `convertToYft(..., {maxVertices})` caps the vertex count (for testing / memory).
+
+# v0.12.1 — SA conversion: keep everything in the system segment (fix: game freezes when the converted car is spawned)
+- Finding: the working donor (wave125s_mds) keeps ALL geometry in the system segment (graphics segment = 0, pages 256 KB-1 MB). v0.12.0 wrote the new buffers into a new graphics (physical) segment with 8 MB pages: 67 MB uncompressed, a layout no working mod of this runner has. That is the most likely cause of the freeze on spawn (this runner also rejected pointer layouts it did not expect, e.g. the pcx160 fixup error).
+- Now, when the donor has no graphics segment, `sa2yft.writeYft` writes the new vertex/index buffers into the space of the donor's old buffers (same file size, same RSC flags, same PagesInfo, nothing in 0x6xxxxxxx). Every buffer stays inside one 256 KB page like the donor's own buffers. Chunks are sized to the donor's vertex stride (68 B -> ~3.3k vertices) and the weld target is derived from the donor's free space and slot count instead of a fixed 330,000 (NRG-500: 594,881 -> 251,974 vertices, 90 of 95 slots).
+- Spare slots no longer point at old space that has been reused: each gets a one-triangle degenerate buffer.
+- Donors that DO have a graphics segment still use the old path (unchanged).
+- `probeBase()` reads slots / stride / free space; the retry loop in `convertToYft` also handles: too many chunks for the donor's slots, no room for the buffers, 16 MB limit.
+- Test: `DLC=dlc.rpf DFF=x.dff TXD=x.txd node test/inline.test.mjs` (flags identical to donor, graphics 0, every buffer inside a 256 KB page, no overlaps, indices in range). `test/sa2yft.test.mjs` checks the old physical layout and now exits early for inline donors.
+- NOT verified: loading in GTA V / the runner (no game in the build sandbox). The structure now matches what the working donor does; if it still freezes, send the new dlc.rpf result + what happens.
+
 # v0.12.0 — GTA SA bike -> GTA V add-on (dlc.rpf)
 - "🔄 แปลง SA" -> pick .dff (+ .txd), choose the donor vehicle from the opened pack and a new model name, press "แปลงเป็น dlc.rpf".
 - `sa2yft.js` builds the GTA V .yft INSIDE the donor's .yft (skeleton, physics, shader group untouched): SA parts are merged per texture, welded when needed to fit (~330k vertices), written as new buffers in the graphics segment (own page flags + PagesInfo), one cloned `vehicle_mesh` shader per texture; bounds updated. `ytdwrite.js` + `sa2yft.buildSaYtd` build the .ytd (SA textures + solid-colour textures for untextured/missing materials). `addon.js` renames the donor pack everywhere (content.xml, setup2.xml, *.meta), removes the donor's mods rpf and clears its kit link.

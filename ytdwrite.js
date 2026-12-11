@@ -4,7 +4,7 @@
 // Builds a brand-new GTA V (legacy, RSC7 v13) texture dictionary (.ytd). Field formulas were checked against all 51 textures of a real .ytd.
 import {joaat} from './yft.js';
 import {deflateRaw} from './rpf.js';
-const FMT={dxt1:0x31545844,dxt3:0x33545844,dxt5:0x35545844,bgra:0x15,a8:0x1c},BS={dxt1:8,dxt3:16,dxt5:16};
+export const FMT={dxt1:0x31545844,dxt3:0x33545844,dxt5:0x35545844,bgra:0x15,a8:0x1c};export const BS={dxt1:8,dxt3:16,dxt5:16};
 export const levelBytes=(f,w,h)=>f==='bgra'?w*h*4:f==='a8'?w*h:Math.max(1,(w+3)>>2)*Math.max(1,(h+3)>>2)*BS[f];
 export const mipCount=(w,h)=>{let n=1;while(Math.max(1,w>>n)>=4&&Math.max(1,h>>n)>=4)n++;return n};
 export function bgraLevels(rgba,w,h,count){const out=[];let cur=rgba,cw=w,ch=h;

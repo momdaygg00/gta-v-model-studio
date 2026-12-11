@@ -12,7 +12,8 @@ import {Project} from './project.js';
 import {buildYft} from './yft-view.js';
 import {buildSa} from './sa-view.js';
 import {parseTxd,parseDff} from './rw.js';
-import {prepareSa,convertToYft,buildSaYtd} from './sa2yft.js';
+import {prepareSa,convertToYft,buildSaYtd,vehicleKind,probeBase} from './sa2yft.js';
+import {allDonors,saveUserDonor,findMainYft} from './donors.js';
 import {buildAddonPack,safeModelName} from './addon.js';
 import {buildYtd,txdToYtdTextures} from './ytdwrite.js';
 import {keepOnlyGeoms} from './edit.js';
@@ -65,7 +66,7 @@ const nameOf=m=>m.userData.label||((rootOf(m).name||'').replace(/\.\w+$/,'')+' �
 const PAL=['#ef4444','#f97316','#facc15','#22c55e','#14b8a6','#3b82f6','#6366f1','#a855f7','#ec4899','#ffffff','#9ca3af','#111827'];
 function palette(el,cb){PAL.forEach(c=>{const b=document.createElement('button');b.style.background=c;b.setAttribute('aria-label',c);b.onclick=()=>cb(c);el.appendChild(b)})}
 const targets=()=>{if(!sel)return[];const g=$('#target .on').dataset.g;return g==='all'?parts():g==='group'?parts().filter(m=>rootOf(m)===rootOf(sel)):[sel]};
-function paint(c,list=targets()){if(!list.length)return toast('แตะเลือกชิ้นส่วนก่อน');list.forEach(m=>{if(!texPaint(m,c)){m.material.map=null;m.material.color.set(c);m.material.needsUpdate=true}});$('#color').value=c;inv()}
+function paint(c,list=targets()){if(!list.length)return toast('แตะเลือกชิ้นส่วนก่อน');let nt=0;list.forEach(m=>{if(!texPaint(m,c)){nt++;m.material.map=null;m.material.color.set(c);m.material.needsUpdate=true}});if(nt)toast(nt+' ชิ้นไม่มีพื้นผิวจากเกม — สีที่เห็นเป็นตัวอย่างในแอพเท่านั้น จะไม่ถูกบันทึกลงไฟล์');$('#color').value=c;inv()}
 palette($('#pal'),c=>paint(c));palette($('#popPal'),c=>paint(c,[sel]));$('#color').oninput=e=>paint(e.target.value);
 $$('#target button').forEach(b=>b.onclick=()=>$$('#target button').forEach(x=>x.classList.toggle('on',x===b)));
 $('#rough').oninput=e=>{targets().forEach(m=>m.material.roughness=+e.target.value);inv()};$('#metal').oninput=e=>{targets().forEach(m=>m.material.metalness=+e.target.value);inv()};
@@ -78,8 +79,9 @@ $('#imgDel').onclick=()=>{targets().forEach(m=>{m.material.map=m.userData.gameMa
 const ray=new THREE.Raycaster(),pt=new THREE.Vector2();
 const ndc=(v,e)=>{const r=v.el.getBoundingClientRect();pt.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(pt,v.cam)};
 let drag=null,tap=null;const setAct=id=>$$('.vp').forEach(e=>e.classList.toggle('act',e.dataset.v===id));
+let sdrag=null,sdt=0; // dragging a sticker that is already placed
 for(const v of Object.values(V)){
- v.el.addEventListener('pointerdown',e=>{v.ptrs.add(e.pointerId);setAct(v.id);if(v.ptrs.size>1){tap=null;if(drag){drag=null;v.o.enabled=true}return}tap={x:e.clientX,y:e.clientY,t:Date.now()};
+ v.el.addEventListener('pointerdown',e=>{v.ptrs.add(e.pointerId);setAct(v.id);if(v.ptrs.size>1){tap=null;if(drag){drag=null;v.o.enabled=true}return}tap={x:e.clientX,y:e.clientY,t:Date.now()};if(stk.on&&stk.entry&&stk.entry.mesh.parent){ndc(v,e);if(ray.intersectObject(stk.entry.mesh,false)[0]){sdrag={v,id:e.pointerId};try{v.el.setPointerCapture(e.pointerId)}catch{}v.o.enabled=false;tap=null;e.stopImmediatePropagation();return}}
   if(sel&&((v.ortho&&tool==='translate')||tool==='free')){ndc(v,e);const hit=ray.intersectObject(sel,false)[0];if(hit){drag={v,id:e.pointerId,x:e.clientX,y:e.clientY,b:snap(sel),free:tool==='free'};
    if(drag.free){const n=new THREE.Vector3();v.cam.getWorldDirection(n);drag.plane=new THREE.Plane().setFromNormalAndCoplanarPoint(n,hit.point);drag.start=hit.point.clone();drag.wp=sel.getWorldPosition(new THREE.Vector3())}
    try{v.el.setPointerCapture(e.pointerId)}catch{}v.o.enabled=false;e.stopImmediatePropagation()}}},true);
@@ -88,10 +90,11 @@ for(const v of Object.values(V)){
   const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;
   const r=v.el.getBoundingClientRect(),u=2*v.half/v.cam.zoom/r.height,R=new THREE.Vector3().setFromMatrixColumn(v.cam.matrixWorld,0),U=new THREE.Vector3().setFromMatrixColumn(v.cam.matrixWorld,1);
   const w=sel.getWorldPosition(new THREE.Vector3()).addScaledVector(R,dx*u).addScaledVector(U,-dy*u);sel.position.copy(sel.parent.worldToLocal(w));syncXf();inv();tap=null});
- const up=e=>{v.ptrs.delete(e.pointerId);if(drag&&drag.v===v&&e.pointerId===drag.id){xfOp(drag.b);drag=null;v.o.enabled=true;return}
+ const up=e=>{v.ptrs.delete(e.pointerId);if(sdrag&&sdrag.v===v&&e.pointerId===sdrag.id){sdrag=null;v.o.enabled=true;return}if(drag&&drag.v===v&&e.pointerId===drag.id){xfOp(drag.b);drag=null;v.o.enabled=true;return}
   if(!tap||e.type==='pointercancel')return;const m=Math.hypot(e.clientX-tap.x,e.clientY-tap.y),dt=Date.now()-tap.t;tap=null;if(m>8||dt>400||tc.dragging)return;
   ndc(v,e);const hit=ray.intersectObjects(parts().filter(p=>p.visible),false)[0];if(stk.on&&hit){placeSticker(hit);return}select(hit?hit.object:null);if(hit)showPop(e.clientX,e.clientY)};
- v.el.addEventListener('pointerup',up);v.el.addEventListener('pointercancel',up)}
+ v.el.addEventListener('pointerup',up);v.el.addEventListener('pointercancel',up);
+ v.el.addEventListener('pointermove',e=>{if(!sdrag||sdrag.v!==v||e.pointerId!==sdrag.id||!stk.entry)return;const t=performance.now();if(t-sdt<40)return;sdt=t;ndc(v,e);const hit=ray.intersectObject(stk.entry.mesh,false)[0];if(hit&&hit.uv)placeSticker(hit)})}
 // ---------- tap popup ----------
 function showPop(cx,cy){if(!sel)return;const r=$('#views').getBoundingClientRect(),p=$('#pop');p.hidden=false;$('#popName').value=nameOf(sel);
  p.style.left=Math.max(6,Math.min(cx-r.left+12,r.width-p.offsetWidth-6))+'px';p.style.top=Math.max(6,Math.min(cy-r.top+12,r.height-p.offsetHeight-70))+'px'}
@@ -228,7 +231,7 @@ $('#stAdd').onclick=()=>{if(!sel)return toast('แตะเลือกชิ้
 $('#stIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;await guard('กำลังโหลดรูปสติกเกอร์…',async()=>{stk.img=await loadSticker(f);stk.entry=null;stk.on=true;hidePop();ptab('mat');toast('แตะบนชิ้นส่วนที่ต้องการวางสติกเกอร์')})};
 function placeSticker(hit){const m=hit.object,info=infoOf(m);if(!info||!hit.uv)return toast('ชิ้นนี้ไม่มีพื้นผิวจากเกม ติดสติกเกอร์ไม่ได้ — ลองชิ้นอื่น');info.orig??=new Uint8Array(info.rgba);
  if(stk.entry&&stk.entry.mesh===m){stk.entry.u=hit.uv.x;stk.entry.v=hit.uv.y}else{stk.entry={mesh:m,kind:'sticker',img:stk.img,u:hit.uv.x,v:hit.uv.y,size:+$('#stSize').value,rot:+$('#stRot').value};info.log.push(stk.entry);stk.info=info}
- if(sel!==m)select(m);replay(info);status('วางสติกเกอร์แล้ว — ปรับขนาด/หมุนได้ แตะตำแหน่งใหม่เพื่อย้าย เสร็จแล้วกด “เสร็จสิ้น”')}
+ if(sel!==m)select(m);replay(info);status('วางสติกเกอร์แล้ว — ปรับขนาด/หมุนได้ แตะตำแหน่งใหม่หรือลากสติกเกอร์เพื่อย้าย เสร็จแล้วกด “เสร็จสิ้น”')}
 const stSet=k=>e=>{if(stk.entry){stk.entry[k]=+e.target.value;replay(stk.info)}};$('#stSize').oninput=stSet('size');$('#stRot').oninput=stSet('rot');
 $('#stDone').onclick=()=>{stk.on=false;stk.entry=null;toast('เสร็จสิ้น — กด “บันทึกเป็น dlc.rpf” เพื่อเขียนสติกเกอร์ลงไฟล์')};
 $('#stUndo').onclick=()=>{const info=sel&&infoOf(sel);if(!info)return toast('แตะเลือกชิ้นส่วนก่อน');for(let i=info.log.length-1;i>=0;i--)if(info.log[i].kind==='sticker'&&info.log[i].mesh===sel){info.log.splice(i,1);break}stk.entry=null;replay(info)};
@@ -272,22 +275,34 @@ $('#saTexRpf').onclick=()=>{if(!saYtd)return;if(!project.root)return toast('เ�
  project.replace(key,saYtd);$('#saDlg').hidden=true;if(typeof renderFiles==='function')renderFiles();if(typeof renderOut==='function')renderOut();toast('เพิ่ม '+saYtdName()+' เข้า RPF แล้ว ('+(dir?dir.slice(0,-1).replace(/>/g,' › '):'ราก')+') — กดบันทึกเป็น dlc.rpf ที่แท็บบันทึก')};
 // ขั้นที่ 3: แปลงเป็นมอดแอดออน GTA V (dlc.rpf) โดยใช้รถฐานจากแพ็กที่เปิดอยู่
 let saPack=null;
-function saPrepConvert(){const sel=$('#saBaseSel'),list=(typeof models!=='undefined'?models:[]).filter(m=>m.kind==='yft'&&!m.hi);sel.innerHTML='';
- if(!project.root||!list.length){sel.innerHTML='<option value="">เปิด dlc.rpf ของรถฐานก่อน (ปุ่ม 📂 เปิด)</option>';sel.disabled=true;$('#saConvert').disabled=true;return}
- sel.disabled=false;for(const m of list){const o=document.createElement('option');o.value=m.key;o.textContent=m.name+' — '+m.where;if(m.key===mainKey)o.selected=true;sel.appendChild(o)}
- if(!$('#saName').value&&SA.dffName)$('#saName').value=safeModelName(SA.dffName.replace(/_\d+(?=\.)/,''));$('#saConvert').disabled=!SA.dff}
-$('#saConvert').onclick=()=>guard('กำลังแปลงเป็นมอด GTA V…',async()=>{const base=$('#saBaseSel').value;if(!base||!SA.dff)return toast('เลือกไฟล์ .dff และเปิดรถฐานก่อน');
+const donorCache=new Map();
+async function loadDonor(rec){let d=donorCache.get(rec.id);if(d)return d;let buf;if(rec.url){const r=await fetch(rec.url);if(!r.ok)throw new Error('โหลดรถฐานในแอพไม่ได้ ('+rec.url+')');buf=await r.arrayBuffer()}else buf=rec.data;const b=new Blob([buf]);b.name='dlc.rpf';const p=new Project();await p.open(b);d={p,key:rec.key,name:rec.name,kind:rec.kind};donorCache.set(rec.id,d);return d}
+async function saPrepConvert(){const sel=$('#saBaseSel'),keep=sel.value,list=(project.root&&typeof models!=='undefined'?models:[]).filter(m=>m.kind==='yft'&&!m.hi);sel.innerHTML='';
+ const add=(v,t)=>{const o=document.createElement('option');o.value=v;o.textContent=t;sel.appendChild(o)};
+ add('auto','อัตโนมัติ — เลือกรถฐานตามชนิดรถ (มอเตอร์ไซค์ / รถยนต์)');
+ try{for(const d of await allDonors())add(d.id,'รถฐาน: '+d.name)}catch{}
+ for(const m of list)add(m.key,'ใช้ไฟล์ที่เปิดอยู่: '+m.name+' — '+m.where);
+ if([...sel.options].some(o=>o.value===keep))sel.value=keep;sel.disabled=false;if(!$('#saName').value&&SA.dffName)$('#saName').value=safeModelName(SA.dffName.replace(/_\d+(?=\.)/,''));$('#saConvert').disabled=!SA.dff}
+$('#saAddDonor').onclick=()=>$('#saDonorIn').click();
+$('#saDonorIn').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;guard('กำลังตรวจรถฐาน…',async()=>{const buf=await f.arrayBuffer(),b=new Blob([buf]);b.name=f.name;const p=new Project();await p.open(b);const key=await findMainYft(p);if(!key)throw new Error('ไม่พบไฟล์ .yft ของรถใน RPF นี้');const pr=await probeBase(await p.baseBytes(key));
+ const th={car:'รถยนต์',bike:'มอเตอร์ไซค์',unknown:'ไม่ทราบชนิด'},rec={id:'user:'+Date.now(),name:key.split('>').pop().replace(/\.yft$/i,'')+' ('+th[pr.kind]+')',kind:pr.kind,key,data:buf};
+ await saveUserDonor(rec);donorCache.set(rec.id,{p,key,name:rec.name,kind:rec.kind});await saPrepConvert();$('#saBaseSel').value=rec.id;toast('เพิ่มรถฐานแล้ว: '+rec.name+' — แอพจำไว้ให้แล้ว')})};
+$('#saConvert').onclick=()=>guard('กำลังแปลงเป็นมอด GTA V…',async()=>{const sel=$('#saBaseSel').value;if(!sel||!SA.dff)return toast('เลือกไฟล์ .dff ก่อน');
  const name=safeModelName($('#saName').value||SA.dffName),prog=m=>{$('#busyTxt').textContent=m},step=async m=>{prog(m);await tick()};
  await step('อ่านโมเดล SA…');const txd=SA.txd?parseTxd(SA.txd):[],{groups,notes}=prepareSa(parseDff(SA.dff),txd);if(!groups.length)throw new Error('ไม่พบเรขาคณิตในไฟล์ .dff');
- await step('แปลงโมเดลหลัก…');const lo=await convertToYft(await project.baseBytes(base),groups,{onProgress:prog});
- const i=base.lastIndexOf('>'),hiKey=base.slice(0,i+1)+base.slice(i+1).replace(/\.yft$/i,'_hi.yft');let hiBase=null;try{hiBase=await project.baseBytes(hiKey)}catch{}
+ const kind=vehicleKind(groups);let P=project,base=sel,dnote='';
+ if(sel==='auto'||/^(builtin|user):/.test(sel)){const all=await allDonors();const rec=sel==='auto'?(all.find(d=>d.kind===kind)||(kind==='unknown'?all[0]:null)):all.find(d=>d.id===sel);
+  if(!rec)throw new Error(kind==='car'?'ยังไม่มีรถฐานแบบรถยนต์ — กด “เพิ่มรถฐานของฉัน” แล้วเลือก dlc.rpf ของรถยนต์ GTA V ที่เล่นได้ในรันเนอร์ (ทำครั้งเดียว แอพจำไว้ให้)':'ไม่พบรถฐาน — กด “เพิ่มรถฐานของฉัน”');
+  await step('กำลังโหลดรถฐาน “'+rec.name+'”…');const d=await loadDonor(rec);P=d.p;base=d.key;if(rec.kind!=='unknown'&&kind!=='unknown'&&rec.kind!==kind)dnote='⚠ ชนิดรถไม่ตรงกับรถฐาน (รถ SA: '+kind+', รถฐาน: '+rec.kind+') ล้อ/ประตูอาจไม่ขยับ'}
+ await step('แปลงโมเดลหลัก…');const lo=await convertToYft(await P.baseBytes(base),groups,{onProgress:prog});
+ const i=base.lastIndexOf('>'),hiKey=base.slice(0,i+1)+base.slice(i+1).replace(/\.yft$/i,'_hi.yft');let hiBase=null;try{hiBase=await P.baseBytes(hiKey)}catch{}
  let hi=null;if(hiBase){await step('แปลงโมเดล _hi…');hi=(await convertToYft(hiBase,groups,{onProgress:prog})).bytes}
- await step('สร้างพื้นผิว .ytd…');const ytd=await buildSaYtd(txd,lo.texNames);
- await step('ประกอบ dlc.rpf…');const pack=await buildAddonPack(project,{baseKey:base,newName:name,yft:lo.bytes,hi,ytd:ytd.bytes});saPack=pack.bytes;
+ await step('สร้างพื้นผิว .ytd…');let donorYtd=null;try{donorYtd=await P.baseBytes(base.replace(/\.yft$/i,'.ytd'))}catch{}const ytd=await buildSaYtd(txd,lo.texNames,donorYtd);
+ await step('ประกอบ dlc.rpf…');const pack=await buildAddonPack(P,{baseKey:base,newName:name,yft:lo.bytes,hi,ytd:ytd.bytes});saPack=pack.bytes;
  const S=lo.stats,L=[`✓ สร้างแพ็กสำเร็จ ${kb(pack.bytes.length)} — รถ “${pack.info.newName}” (ฐาน: ${pack.info.baseName})`,
   `โมเดล: ${S.originalVertices.toLocaleString()} → ${S.vertices.toLocaleString()} จุดยอด${S.weldResolution?' (รวมจุดที่ใกล้กันเพื่อให้พอดีขนาดไฟล์)':''} • ${S.used} ชิ้น • พื้นผิว ${ytd.stats.count}${hi?' • มีไฟล์ _hi':''}`];
  if(notes.missing.size)L.push('พื้นผิวที่ไม่พบใน TXD (ใช้สีทึบแทน): '+[...notes.missing].slice(0,8).join(', ')+(notes.missing.size>8?'…':''));
  if(notes.tinted)L.push(`วัสดุที่มีสีเคลือบทับพื้นผิว ${notes.tinted} อัน — แปลงโดยไม่ใส่สีเคลือบ`);
- L.push('⚠ ยังไม่ได้ทดสอบในเกม GTA V • ล้อไม่หมุน/เลี้ยว (ทุกชิ้นผูกกับกระดูกตัวถัง) • ค่าขับขี่ ฟิสิกส์ และการชน มาจากรถฐาน • ไฟล์ของแต่งของรถฐานถูกตัดออก');
+ L.push(S.boundBones?'ผูกกับกระดูกของรถฐาน: '+S.boundBones+(S.fit?` • ปรับขนาด ${S.fit.scale.toFixed(3)}× เอียง ${S.fit.pitchDeg.toFixed(1)}° ให้ล้อตรงกับรถฐาน`:''):'⚠ ไม่พบชิ้นล้อในไฟล์ SA (ชื่อเฟรม wheel_front/wheel_rear หรือ wheel_lf… ) ล้อจึงไม่หมุน');if(dnote)L.push(dnote);L.push('ค่าขับขี่ ฟิสิกส์ และการชน มาจากรถฐาน • ไฟล์ของแต่งของรถฐานถูกตัดออก');
  $('#saOut').textContent=L.join('\n');$('#saSavePack').hidden=false;status('แปลงเป็น dlc.rpf เสร็จ ('+kb(pack.bytes.length)+')')});
 $('#saSavePack').onclick=async()=>{if(!saPack)return;await saveFile(saPack,'dlc.rpf');status('บันทึก dlc.rpf แล้ว')};
