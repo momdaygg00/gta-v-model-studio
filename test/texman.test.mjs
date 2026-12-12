@@ -21,3 +21,5 @@ assert(parseYtd(C).textures.has('my_new_tex'));assert.equal(joaat('my_new_tex'),
 // the textures a model uses are untouched
 for(const nm of used){const t0=await textureRgba(ytd,nm),t1=await textureRgba(r3.bytes,nm);if(!t0||nm===big.name.toLowerCase())continue;assert.equal(Buffer.compare(Buffer.from(t0.rgba),Buffer.from(t1.rgba)),0,'unchanged '+nm)}
 console.log('ok texman',big.name,big.width+'x'+big.height,'->',r1.format);
+// materials of the model (shader names + the textures they use)
+{const {listMaterials}=await import('../texman.js');const m=await listMaterials(yft);console.log('materials',m.length,m.map(x=>x.shader).filter((v,i,a)=>a.indexOf(v)===i).join(','));assert(m.length>3&&m.every(x=>x.textures.length>=0));assert(m.some(x=>x.known),'at least one shader name is recognised');console.log('ok materials')}
