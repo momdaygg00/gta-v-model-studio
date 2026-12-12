@@ -14,6 +14,7 @@ import {buildSa} from './sa-view.js';
 import {parseTxd,parseDff} from './rw.js';
 import {prepareSa,convertToYft,buildSaYtd,vehicleKind,probeBase,alignGroups,limitTextures,ytdSlotCount} from './sa2yft.js';
 import {allDonors,saveUserDonor,findMainYft} from './donors.js';
+import {initTexUI} from './texui.js';
 import {buildAddonPack,safeModelName} from './addon.js';
 import {buildYtd,txdToYtdTextures} from './ytdwrite.js';
 import {keepOnlyGeoms} from './edit.js';
@@ -260,6 +261,8 @@ $('#saBtn').onclick=()=>{saRefresh();$('#saDlg').hidden=false};$('#saX').onclick
 $('#saPickDff').onclick=()=>$('#saDffIn').click();$('#saPickTxd').onclick=()=>$('#saTxdIn').click();
 $('#saDffIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;SA.dff=new Uint8Array(await f.arrayBuffer());SA.dffName=f.name;saRefresh()};
 async function imgRgba(file){const bm=await createImageBitmap(file),c=document.createElement('canvas');c.width=bm.width;c.height=bm.height;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(bm,0,0);const d=x.getImageData(0,0,c.width,c.height);return{w:c.width,h:c.height,rgba:new Uint8Array(d.data.buffer.slice(0))}}
+function pickImage(){return new Promise(res=>{const i=document.createElement('input');i.type='file';i.accept='image/*';i.onchange=async()=>{const f=i.files[0];if(!f)return res(null);try{res(await imgRgba(f))}catch{toast('อ่านรูปไม่ได้');res(null)}};i.oncancel=()=>res(null);i.click()})}
+initTexUI({project,$,toast,guard,saveFile,pickImage});
 $('#saPickImg').onclick=()=>$('#saImgIn').click();$('#saClrImg').onclick=()=>{SA.images=[];saRefresh()};
 $('#saImgIn').onchange=e=>{const fs=[...e.target.files];e.target.value='';if(!fs.length)return;guard('กำลังอ่านรูป…',async()=>{let bad=0;for(const f of fs){try{const im=await imgRgba(f),nm=f.name.replace(/\.[^.]+$/,'').replace(/[^\x21-\x7E]/g,'_').slice(0,31)||'tex'+SA.images.length;SA.images=SA.images.filter(x=>x.name.toLowerCase()!==nm.toLowerCase());SA.images.push({name:nm,...im})}catch{bad++}}saRefresh();toast(bad?'อ่านรูปไม่ได้ '+bad+' ไฟล์':'เพิ่มรูปแล้ว '+SA.images.length+' รูป — ชื่อไฟล์ต้องตรงกับชื่อพื้นผิวใน .dff')})};
 $('#saTxdIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;SA.txd=new Uint8Array(await f.arrayBuffer());SA.txdName=f.name;saRefresh()};

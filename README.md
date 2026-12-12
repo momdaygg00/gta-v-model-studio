@@ -1,3 +1,9 @@
+# v0.17.0 — texture manager (🖼 พื้นผิว): take textures out, put new pictures in, add the ones a part asks for
+- New top-bar button "🖼 พื้นผิว": pick a .ytd of the opened pack, see every texture (thumbnail, size, format, used by a model or not) and: ⬇ export as PNG • 🖼 replace with a picture (resized to the old size, same mip count, so it always fits the slot and the UVs keep working) • 🎨 make it a plain colour (this is "removing" a texture: the name stays valid for the shaders) • ➕ add a picture under a name a model asks for but no .ytd has (it takes a slot nobody uses).
+- Edits go through `project.replace`, so 💾 บันทึก writes them into the .rpf; sticker / paint baking is applied on top of them.
+- Core: `texman.js` (listTextures, textureRgba, replaceTexture, solidTexture, addTexture, yftTextureNames), UI `texui.js`; tests `test/texman.test.mjs` + a fake-DOM smoke test of the dialog.
+- Names that live in the game's shared textures (vehicle_generic_*) are listed as "not needed".
+
 # v0.16.0 — more donors, in-game names, textures that always fit, pictures as textures, cleaner SA parts
 - Why some converted cars would not spawn (found in the pack you sent): its .ytd had been built from scratch because the textures (3264x3264 / 1280x1280 photos) did not fit the donor's texture slots, and the runner rejects from-scratch dictionaries. Now textures are capped at 1024 and, if no free donor slot is big enough, the next smaller mip is used (exact: the mip is already in the chain). There is no silent fallback to the from-scratch builder any more.
 - Pictures as textures: "เพิ่มรูปเป็นพื้นผิว" (png/jpg, several at once). The file name is the texture name used in the .dff; a picture overrides the same-named texture of the .txd. Pictures become DXT1 (DXT5 with transparency) with mips (`texconv.js`, `paint.encodeLevels`).
