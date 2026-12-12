@@ -12,10 +12,25 @@ function slotsOf(res){const d=res.data,dv=new DataView(d.buffer,d.byteOffset,d.l
  return{d,dv,parr,harr,slots:out}}
 const fmtName=f=>Object.entries(FMT).find(([,v])=>v===f)?.[0]||('0x'+f.toString(16));
 export async function listTextures(ytdBytes){const res=await readResource(ytdBytes),{slots}=slotsOf(res);return slots.map(s=>({name:s.name,width:s.w,height:s.h,format:fmtName(s.fmt),levels:s.lv,capacity:s.al}))}
+// small previews of many textures with ONE read of the .ytd, decoded one after another (the old way re-read the whole .ytd once per texture, all at the same time: a phone ran out of memory and the page reloaded).
+// cb(name,rgba[size*size*4]) ; return false from cb to stop
+export async function thumbnails(ytdBytes,names,size,cb){const res=await readResource(ytdBytes),y=parseYtd(res);
+ for(const n of names){const t=y.textures.get(String(n).toLowerCase());if(!t||t.width*t.height>4096*4096)continue;let im=null;try{im=decodeTexture(res.data,t)}catch{}
+  if(im){const o=new Uint8ClampedArray(size*size*4);for(let yy=0;yy<size;yy++){const sy=Math.min(im.height-1,Math.floor((yy+.5)*im.height/size));for(let x=0;x<size;x++){const sx=Math.min(im.width-1,Math.floor((x+.5)*im.width/size)),a=4*(sy*im.width+sx),b=4*(yy*size+x);o[b]=im.rgba[a];o[b+1]=im.rgba[a+1];o[b+2]=im.rgba[a+2];o[b+3]=255}}if(cb(n,o)===false)return}
+  im=null;await new Promise(r=>setTimeout(r))}}
 export async function textureRgba(ytdBytes,name){const res=await readResource(ytdBytes),y=parseYtd(res),t=y.textures.get(String(name).toLowerCase());if(!t)return null;return decodeTexture(res.data,t)}
 // every texture name the shaders of a .yft/.ydr ask for (lower case)
 export async function yftTextureNames(yftBytes){const res=await readResource(yftBytes),c=ctxOf(res),out=new Set();let list;try{const f=c.ptr(0x30);list=looksLikeDrawable(c,f)?[f]:looksLikeDrawable(c,0)?[0]:findDrawables(c)}catch{list=[]}
  for(const dr of list){try{const sg=c.ptr(dr+0x10);if(sg<0)continue;const sa=c.ptr(sg+0x10),sc=c.u16(sg+0x18);for(let i=0;i<sc;i++){const sh=c.ptr(sa+8*i),pp=c.ptr(sh),dn=c.d[sh+0x10];for(let k=0;k<dn;k++)if(c.d[pp+16*k]===0){const dp=c.ptr(pp+16*k+8);if(dp<0)continue;const np=c.ptr(dp+0x28);if(np<0)continue;let e=np;while(c.d[e])e++;const nm=dec.decode(c.d.subarray(np,e)).toLowerCase();if(nm)out.add(nm)}}}catch{}}return out}
+// the materials (shaders) of a .yft/.ydr: shader name (from its hash), what it is for, and the texture names it uses
+const SHADERS=['vehicle_paint1','vehicle_paint2','vehicle_paint3','vehicle_paint4','vehicle_paint5','vehicle_paint6','vehicle_paint7','vehicle_paint8','vehicle_paint9','vehicle_mesh','vehicle_mesh2_enveff','vehicle_mesh_enveff','vehicle_glass','vehicle_vehglass','vehicle_vehglass_inner','vehicle_tire','vehicle_lightsemissive','vehicle_cutout','vehicle_decal','vehicle_decal2','vehicle_badges','vehicle_interior','vehicle_interior2','vehicle_shuts','vehicle_licenseplate','vehicle_dash_emissive','vehicle_blurredrotor','vehicle_nosplate','vehicle_basic','vehicle_generic','vehicle_detail','vehicle_detail2','vehicle_paint3_lvr','vehicle_paint3_enveff','vehicle_tire_emissive','vehicle_emissive_alpha','vehicle_mesh_emissive','vehicle_track','vehicle_track2','vehicle_track_emissive','vehicle_cloth','vehicle_cloth2','vehicle_shuts_cutout','vehicle_mesh_cutout'];
+const SHADER_BY_HASH=new Map(SHADERS.map(n=>[joaat(n)>>>0,n]));
+export function shaderKind(n){return /paint/.test(n)?'สีตัวถัง':/glass/.test(n)?'กระจก':/emissive|light/.test(n)?'ไฟ/เรืองแสง':/tire|tyre|track/.test(n)?'ยาง/สายพาน':/decal|badges|licenseplate|nosplate/.test(n)?'สติกเกอร์/ป้าย':/interior|dash|shuts/.test(n)?'ภายใน':/mesh|basic|generic|detail|cloth|cutout/.test(n)?'ชิ้นส่วนทั่วไป':'อื่นๆ'}
+export async function listMaterials(yftBytes){const res=await readResource(yftBytes),c=ctxOf(res),out=[];let list;try{const f=c.ptr(0x30);list=looksLikeDrawable(c,f)?[f]:looksLikeDrawable(c,0)?[0]:findDrawables(c)}catch{list=[]}
+ const dr=list[0];if(dr===undefined)return out;const sg=c.ptr(dr+0x10);if(sg<0)return out;const sa=c.ptr(sg+0x10),sc=c.u16(sg+0x18);
+ for(let i=0;i<sc;i++){try{const sh=c.ptr(sa+8*i),pp=c.ptr(sh),dn=c.d[sh+0x10],hash=c.u32(sh+8)>>>0,name=SHADER_BY_HASH.get(hash)||('shader_'+hash.toString(16)),tex=[];
+  for(let k=0;k<dn;k++)if(c.d[pp+16*k]===0){const dp=c.ptr(pp+16*k+8);if(dp<0)continue;const np=c.ptr(dp+0x28);if(np<0)continue;let e=np;while(c.d[e])e++;const nm=dec.decode(c.d.subarray(np,e));if(nm&&!tex.includes(nm))tex.push(nm)}
+  out.push({index:i,shader:name,kind:shaderKind(name),known:SHADER_BY_HASH.has(hash),textures:tex})}catch{}}return out}
 // build a game texture for a picture so that it fits `capacity` bytes; keeps the replaced texture's size when `size` is given
 function fitPicture(name,img,{size=null,format=null,capacity=Infinity,maxDim=1024,levels=0}={}){let {w,h,rgba}=img;if(size){rgba=resizeRgba(rgba,w,h,size[0],size[1]);w=size[0];h=size[1]}
  let fmt=format&&format!=='bgra'?format:(hasAlpha(rgba)?'dxt5':'dxt1');const lc=levels?Math.min(levels,mipCount(w,h)):mipCount(w,h),make=f=>({name,width:w,height:h,format:f,levels:f==='bgra'?bgraLevels(rgba,w,h,lc):encodeLevels(rgba,w,h,f,lc)});

@@ -32,12 +32,26 @@ export function stamp(rgba,w,h,st,place,mask=null){const tw=Math.max(1,place.siz
   for(let c=0;c<3;c++)rgba[o+c]=Math.round(smp(c)*a+rgba[o+c]*(1-a));rgba[o+3]=255}}
 // ---- block encoders ----
 const q5=v=>Math.min(31,Math.max(0,Math.round(v*31/255))),q6=v=>Math.min(63,Math.max(0,Math.round(v*63/255))),x5=v=>Math.round(v*255/31),x6=v=>Math.round(v*255/63);
-function colorBlock(px,out,o){let mn=[255,255,255],mx=[0,0,0];for(let i=0;i<16;i++)for(let c=0;c<3;c++){mn[c]=Math.min(mn[c],px[4*i+c]);mx[c]=Math.max(mx[c],px[4*i+c])}
- for(let c=0;c<3;c++){const ins=(mx[c]-mn[c])>>4;mn[c]+=ins;mx[c]-=ins}
- let e0=(q5(mx[0])<<11)|(q6(mx[1])<<5)|q5(mx[2]),e1=(q5(mn[0])<<11)|(q6(mn[1])<<5)|q5(mn[2]);if(e0<e1){const t=e0;e0=e1;e1=t}
- const P=[],ex=e=>[x5(e>>11),x6((e>>5)&63),x5(e&31)];const A=ex(e0),B=ex(e1);P.push(A,B);if(e0===e1){P.push(A,A)}else{P.push(A.map((v,i)=>Math.floor((2*v+B[i])/3)),A.map((v,i)=>Math.floor((v+2*B[i])/3)))}
- let bits=0;if(e0!==e1)for(let i=0;i<16;i++){let best=0,bd=1e9;for(let k=0;k<4;k++){const d=(px[4*i]-P[k][0])**2+(px[4*i+1]-P[k][1])**2+(px[4*i+2]-P[k][2])**2;if(d<bd){bd=d;best=k}}bits|=best<<(2*i)}
- out[o]=e0&255;out[o+1]=e0>>8;out[o+2]=e1&255;out[o+3]=e1>>8;out[o+4]=bits&255;out[o+5]=(bits>>8)&255;out[o+6]=(bits>>16)&255;out[o+7]=(bits>>>24)&255}
+// DXT colour block: endpoints from the principal axis of the 16 pixels, then 3 rounds of least-squares refinement of the endpoints for the chosen indices
+// (the old min/max box + inset blurred gradients and made stripes / thin lines around decals). Opaque 4-colour mode only.
+const _w=[1,2/3,1/3,0];
+function colorBlock(px,out,o){let mr=0,mg=0,mb=0;for(let i=0;i<16;i++){mr+=px[4*i];mg+=px[4*i+1];mb+=px[4*i+2]}mr/=16;mg/=16;mb/=16;
+ let xx=0,xy=0,xz=0,yy=0,yz=0,zz=0,flat=true;for(let i=0;i<16;i++){const r=px[4*i]-mr,g=px[4*i+1]-mg,b=px[4*i+2]-mb;xx+=r*r;xy+=r*g;xz+=r*b;yy+=g*g;yz+=g*b;zz+=b*b;if(r||g||b)flat=false}
+ const pack=(r,g,b)=>(q5(r)<<11)|(q6(g)<<5)|q5(b),ex=e=>[x5(e>>11),x6((e>>5)&63),x5(e&31)];
+ if(flat){const e=pack(mr,mg,mb);out[o]=e&255;out[o+1]=e>>8;out[o+2]=e&255;out[o+3]=e>>8;out[o+4]=out[o+5]=out[o+6]=out[o+7]=0;return}
+ let vx=xx+xy+xz||1,vy=xy+yy+yz||1,vz=xz+yz+zz||1;for(let k=0;k<6;k++){const nx=xx*vx+xy*vy+xz*vz,ny=xy*vx+yy*vy+yz*vz,nz=xz*vx+yz*vy+zz*vz,l=Math.hypot(nx,ny,nz)||1;vx=nx/l;vy=ny/l;vz=nz/l}
+ let lo=1e9,hi=-1e9;for(let i=0;i<16;i++){const t=(px[4*i]-mr)*vx+(px[4*i+1]-mg)*vy+(px[4*i+2]-mb)*vz;if(t<lo)lo=t;if(t>hi)hi=t}
+ const cl=v=>v<0?0:v>255?255:v;let c0=[cl(mr+vx*hi),cl(mg+vy*hi),cl(mb+vz*hi)],c1=[cl(mr+vx*lo),cl(mg+vy*lo),cl(mb+vz*lo)];
+ let bestErr=Infinity,bE0=0,bE1=0,bBits=0;
+ for(let round=0;round<4;round++){let e0=pack(c0[0],c0[1],c0[2]),e1=pack(c1[0],c1[1],c1[2]);if(e0<e1){const t=e0;e0=e1;e1=t}
+  if(e0===e1){if(round===0){bE0=e0;bE1=e1;bBits=0;bestErr=Infinity}break}
+  const A=ex(e0),B=ex(e1),P=[A,B,[0,0,0],[0,0,0]];for(let c=0;c<3;c++){P[2][c]=Math.floor((2*A[c]+B[c])/3);P[3][c]=Math.floor((A[c]+2*B[c])/3)}
+  let bits=0,err=0;const idx=new Array(16);for(let i=0;i<16;i++){const r=px[4*i],g=px[4*i+1],b=px[4*i+2];let best=0,bd=1e9;for(let k=0;k<4;k++){const d=(r-P[k][0])**2+(g-P[k][1])**2+(b-P[k][2])**2;if(d<bd){bd=d;best=k}}bits|=best<<(2*i);err+=bd;idx[i]=best}
+  if(err<bestErr){bestErr=err;bE0=e0;bE1=e1;bBits=bits}else if(round>0)break;if(err===0)break;
+  // least squares: pixel ≈ a*C0 + (1-a)*C1 with a from the chosen index
+  let aa=0,bb=0,ab=0;const ar=[0,0,0],br=[0,0,0];for(let i=0;i<16;i++){const k=idx[i],a=_w[k],b=1-a;aa+=a*a;bb+=b*b;ab+=a*b;for(let c=0;c<3;c++){ar[c]+=a*px[4*i+c];br[c]+=b*px[4*i+c]}}
+  const det=aa*bb-ab*ab;if(Math.abs(det)<1e-6)break;const n0=[0,0,0],n1=[0,0,0];for(let c=0;c<3;c++){n0[c]=cl((ar[c]*bb-br[c]*ab)/det);n1[c]=cl((br[c]*aa-ar[c]*ab)/det)}c0=n0;c1=n1}
+ out[o]=bE0&255;out[o+1]=bE0>>8;out[o+2]=bE1&255;out[o+3]=bE1>>8;out[o+4]=bBits&255;out[o+5]=(bBits>>8)&255;out[o+6]=(bBits>>16)&255;out[o+7]=(bBits>>>24)&255}
 function alpha5(px,out,o){let mn=255,mx=0;for(let i=0;i<16;i++){const a=px[4*i+3];mn=Math.min(mn,a);mx=Math.max(mx,a)}const a0=mx,a1=mn,lut=[a0,a1];if(a0>a1)for(let i=1;i<7;i++)lut.push(((7-i)*a0+i*a1)/7|0);else{for(let i=1;i<5;i++)lut.push(((5-i)*a0+i*a1)/5|0);lut.push(0,255)}
  out[o]=a0;out[o+1]=a1;let lo=0,hi=0;for(let i=0;i<16;i++){let best=0,bd=1e9;for(let k=0;k<8;k++){const d=Math.abs(px[4*i+3]-lut[k]);if(d<bd){bd=d;best=k}}if(i<8)lo|=best<<(3*i);else hi|=best<<(3*(i-8))}
  out[o+2]=lo&255;out[o+3]=(lo>>8)&255;out[o+4]=(lo>>16)&255;out[o+5]=hi&255;out[o+6]=(hi>>8)&255;out[o+7]=(hi>>16)&255}

@@ -74,8 +74,8 @@ $('#rough').oninput=e=>{targets().forEach(m=>m.material.roughness=+e.target.valu
 // decal image (uses the part's own UV layout)
 let imgTargets=[];const askImg=l=>{if(!sel)return toast('แตะเลือกชิ้นส่วนก่อน');imgTargets=l;$('#imgIn').click()};$('#imgBtn').onclick=()=>askImg(targets());$('#popImg').onclick=()=>askImg([sel]);
 $('#imgIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;await guard('กำลังใส่ลาย…',async()=>{const url=URL.createObjectURL(f),tex=await new THREE.TextureLoader().loadAsync(url);tex.flipY=false;tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(+$('#rep').value,+$('#rep').value);
- imgTargets.forEach(m=>{m.material.map=tex;m.material.color.set(0xffffff);m.material.needsUpdate=true});inv();status(`ใส่ลาย ${f.name} บน ${imgTargets.length} ชิ้น`)})};
-$('#imgDel').onclick=()=>{targets().forEach(m=>{m.material.map=m.userData.gameMap||null;m.material.needsUpdate=true});inv()};$('#texBack').onclick=()=>{if(!sel)return toast('แตะเลือกชิ้นส่วนก่อน');targets().forEach(m=>{const info=infoOf(m);if(info){info.log=info.log.filter(e=>e.mesh!==m);if(info.orig)replay(info)}else if(m.userData.gameMap){m.material.map=m.userData.gameMap;m.material.color.set(0xffffff);m.material.needsUpdate=true}});inv()};$('#rep').oninput=e=>{targets().forEach(m=>m.material.map?.repeat.set(+e.target.value,+e.target.value));inv()};
+ imgTargets.forEach(m=>{m.material.map=tex;m.material.color.set(0xffffff);m.material.needsUpdate=true;m.userData.appPattern=true});inv();status(`ใส่ลาย ${f.name} บน ${imgTargets.length} ชิ้น — ดูในแอปเท่านั้น ถ้าจะให้ขึ้นในเกมใช้ 🎨 พื้นผิว › ➕ เพิ่มรูป`);toast('⚠ ลายรูปภาพนี้ดูในแอปเท่านั้น ไม่ถูกบันทึกลงเกม — ใช้ 🎨 พื้นผิว › ➕ เพิ่มรูป')})};
+$('#imgDel').onclick=()=>{targets().forEach(m=>{m.userData.appPattern=false;m.material.map=m.userData.gameMap||null;m.material.needsUpdate=true});inv()};$('#texBack').onclick=()=>{if(!sel)return toast('แตะเลือกชิ้นส่วนก่อน');targets().forEach(m=>{m.userData.appPattern=false;const info=infoOf(m);if(info){info.log=info.log.filter(e=>e.mesh!==m);if(info.orig)replay(info)}else if(m.userData.gameMap){m.material.map=m.userData.gameMap;m.material.color.set(0xffffff);m.material.needsUpdate=true}});inv()};$('#rep').oninput=e=>{targets().forEach(m=>m.material.map?.repeat.set(+e.target.value,+e.target.value));inv()};
 // ---------- viewport interaction ----------
 const ray=new THREE.Raycaster(),pt=new THREE.Vector2();
 const ndc=(v,e)=>{const r=v.el.getBoundingClientRect();pt.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(pt,v.cam)};
@@ -206,6 +206,7 @@ function renderOut(){if(!project.root){$('#editInfo').textContent='เปิด�
  {const pm=[...project.pendingMods.keys()].filter(k=>project.edits.get(k));if(pm.length)L.push('จะลงทะเบียนอะไหล่ใหม่ใน carcols.meta ตอนบันทึก: '+pm.map(k=>k.split(/[>\/]/).pop().replace(/\.yft$/i,'')).join(', '))}
  L.forEach(t=>box.insertAdjacentHTML('beforeend','<div class="item"><div><b>'+esc(t)+'</b></div></div>'));
  const W=[];for(const [k,r] of loaded){if(r===loaded.get(mainKey))continue;if(k.startsWith('local:')){if(!r.userData.packKey)W.push('⚠ '+r.name+' (ไฟล์จากเครื่อง) จะไม่ถูกบันทึกลง dlc.rpf — ทำได้เฉพาะ .yft/.ydr/.ydd และต้องเปิด RPF + เลือกรถหลักก่อน')}else W.push('ℹ '+r.name+' เป็นการพรีวิวเท่านั้น (ไฟล์นี้อยู่ในแพ็กอยู่แล้ว) — เกมจะแสดงเมื่อรถอ้างถึงผ่าน modkit เท่านั้น')}
+ {let np=0;for(const r of world.children)r.traverse(o=>{if(o.userData&&o.userData.appPattern)np++});if(np)W.push('⚠ ลายรูปภาพ (ปุ่ม “ลาย”) บน '+np+' ชิ้น ดูในแอปเท่านั้น ไม่ถูกบันทึกลงเกม — ใช้ 🎨 พื้นผิว › ➕ เพิ่มรูป แทน')}
  if(W.length)W.push('ตำแหน่ง/หมุน/ขนาดของอะไหล่ที่ปรับในแอปยังไม่ถูกเขียนลงไฟล์');
  W.forEach(t=>box.insertAdjacentHTML('beforeend','<div class="item"><div><small>'+esc(t)+'</small></div></div>'));
  for(const [k,v] of project.edits){const d=document.createElement('div');d.className='item';d.innerHTML=`<div><b>${v===null?'ลบออกจากแพ็ก':project.isNew(k)?'เพิ่ม':'แทนที่'} ${esc(k.split('>').pop())}</b><small>${esc(k.replace(/>/g,' › '))}</small></div>`;const b=document.createElement('button');b.textContent='ยกเลิก';b.onclick=()=>{project.dropEdit(k);renderOut();renderFiles();renderAdd()};d.appendChild(b);box.appendChild(d)}
@@ -228,14 +229,46 @@ function maskOf(m,info){const k=info.w+'x'+info.h;if(m.userData.maskKey!==k){m.u
 function replay(info){info.rgba.set(info.orig);for(const e of info.log)if(e.mesh.parent&&e.kind==='fill')fillMasked(info.rgba,maskOf(e.mesh,info),e.color);for(const e of info.log)if(e.mesh.parent&&e.kind==='sticker')stamp(info.rgba,info.w,info.h,e.img,e,maskOf(e.mesh,info));info.tex.needsUpdate=true;inv()}
 function texPaint(m,color){const info=infoOf(m);if(!info)return false;info.orig??=new Uint8Array(info.rgba);info.log=info.log.filter(e=>!(e.mesh===m&&e.kind==='fill'));info.log.push({mesh:m,kind:'fill',color});replay(info);return true}
 async function loadSticker(file){const bm=await createImageBitmap(file),sc=Math.min(1,512/Math.max(bm.width,bm.height)),w=Math.max(1,Math.round(bm.width*sc)),h=Math.max(1,Math.round(bm.height*sc)),c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.drawImage(bm,0,0,w,h);return{w,h,rgba:new Uint8Array(g.getImageData(0,0,w,h).data),name:file.name}}
-$('#stAdd').onclick=()=>{if(!sel)return toast('แตะเลือกชิ้นส่วนก่อน');$('#stIn').click()};$('#popStk').onclick=()=>$('#stAdd').click();
-$('#stIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;await guard('กำลังโหลดรูปสติกเกอร์…',async()=>{stk.img=await loadSticker(f);stk.entry=null;stk.on=true;hidePop();ptab('mat');toast('แตะบนชิ้นส่วนที่ต้องการวางสติกเกอร์')})};
+$('#stAdd').onclick=()=>{if(!sel)return toast('แตะเลือกชิ้นส่วนก่อน');$('#stIn').click()};
+$('#stIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;await guard('กำลังโหลดรูป…',async()=>{stk.img=await loadSticker(f);stk.entry=null;stk.on=true;hidePop();if(sel)autoPlace(sel);else toast('แตะบนชิ้นส่วนที่ต้องการวางรูป')})};
+function maskBBox(mk,w,h){let x0=w,y0=h,x1=-1,y1=-1;for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(mk[y*w+x]){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}return x1<0?null:{x0,y0,x1,y1}}
+// the picture is put in the middle of the part's own texture area right away (sized to fit); drag / size / rotate with the bar
+function autoPlace(m){const info=infoOf(m);if(!info){stk.on=false;return toast('ชิ้นนี้ไม่มีพื้นผิวจากเกม (เป็นสีล้วน) — เพิ่มรูปไม่ได้ ลองชิ้นอื่น')}
+ info.orig??=new Uint8Array(info.rgba);const mk=maskOf(m,info),bb=maskBBox(mk,info.w,info.h);if(!bb){stk.on=false;return toast('ไม่พบพื้นที่พื้นผิวของชิ้นนี้')}
+ let sx=0,sy=0,n=0;for(let y=bb.y0;y<=bb.y1;y++)for(let x=bb.x0;x<=bb.x1;x++)if(mk[y*info.w+x]){sx+=x+.5;sy+=y+.5;n++}
+ const bw=bb.x1-bb.x0+1,bh=bb.y1-bb.y0+1,wpx=Math.min(.7*bw,.7*bh*stk.img.w/stk.img.h),size=Math.min(1,Math.max(.02,wpx/info.w));
+ stk.entry={mesh:m,kind:'sticker',img:stk.img,u:sx/n/info.w,v:sy/n/info.h,size,rot:0};info.log.push(stk.entry);stk.info=info;stk.on=true;if(sel!==m)select(m);replay(info);showBar();
+ status('วางรูปแล้ว — ลากบนชิ้นส่วนเพื่อเลื่อน ปรับขนาด/หมุนด้วยแถบด้านล่าง เสร็จแล้วกด “เสร็จ” แล้วกด “บันทึกเป็น dlc.rpf”')}
+function showBar(){const b=$('#stBar');if(!stk.on||!stk.entry){b.hidden=true;return}b.hidden=false;$('#sbSize').value=stk.entry.size;$('#sbRot').value=stk.entry.rot||0;$('#stSize').value=stk.entry.size;$('#stRot').value=stk.entry.rot||0}
+const sbSet=(k,id)=>e=>{if(stk.entry){stk.entry[k]=+e.target.value;$(id).value=e.target.value;replay(stk.info)}};$('#sbSize').oninput=sbSet('size','#stSize');$('#sbRot').oninput=sbSet('rot','#stRot');
+function stFinish(){stk.on=false;stk.entry=null;$('#stBar').hidden=true}
+$('#sbDone').onclick=()=>{stFinish();toast('เสร็จแล้ว — กด “บันทึกเป็น dlc.rpf” เพื่อเขียนรูปลงไฟล์')};
+$('#sbDel').onclick=()=>{const info=stk.info;if(!stk.entry||!info){stFinish();return}const i=info.log.lastIndexOf(stk.entry);if(i>=0)info.log.splice(i,1);stFinish();replay(info);toast('เอารูปออกแล้ว')};
 function placeSticker(hit){const m=hit.object,info=infoOf(m);if(!info||!hit.uv)return toast('ชิ้นนี้ไม่มีพื้นผิวจากเกม ติดสติกเกอร์ไม่ได้ — ลองชิ้นอื่น');info.orig??=new Uint8Array(info.rgba);
  if(stk.entry&&stk.entry.mesh===m){stk.entry.u=hit.uv.x;stk.entry.v=hit.uv.y}else{stk.entry={mesh:m,kind:'sticker',img:stk.img,u:hit.uv.x,v:hit.uv.y,size:+$('#stSize').value,rot:+$('#stRot').value};info.log.push(stk.entry);stk.info=info}
- if(sel!==m)select(m);replay(info);status('วางสติกเกอร์แล้ว — ปรับขนาด/หมุนได้ แตะตำแหน่งใหม่หรือลากสติกเกอร์เพื่อย้าย เสร็จแล้วกด “เสร็จสิ้น”')}
+ if(sel!==m)select(m);replay(info);showBar();status('วางสติกเกอร์แล้ว — ปรับขนาด/หมุนได้ แตะตำแหน่งใหม่หรือลากสติกเกอร์เพื่อย้าย เสร็จแล้วกด “เสร็จสิ้น”')}
 const stSet=k=>e=>{if(stk.entry){stk.entry[k]=+e.target.value;replay(stk.info)}};$('#stSize').oninput=stSet('size');$('#stRot').oninput=stSet('rot');
-$('#stDone').onclick=()=>{stk.on=false;stk.entry=null;toast('เสร็จสิ้น — กด “บันทึกเป็น dlc.rpf” เพื่อเขียนสติกเกอร์ลงไฟล์')};
+$('#stDone').onclick=()=>{stFinish();toast('เสร็จสิ้น — กด “บันทึกเป็น dlc.rpf” เพื่อเขียนสติกเกอร์ลงไฟล์')};
 $('#stUndo').onclick=()=>{const info=sel&&infoOf(sel);if(!info)return toast('แตะเลือกชิ้นส่วนก่อน');for(let i=info.log.length-1;i>=0;i--)if(info.log[i].kind==='sticker'&&info.log[i].mesh===sel){info.log.splice(i,1);break}stk.entry=null;replay(info)};
+// ---------- tap a part → 🎨 พื้นผิว: its own texture, with add / edit / delete / save ----------
+function ptDraw(){const m=sel,info=m&&infoOf(m),cv=$('#ptCv'),g=cv.getContext('2d');g.clearRect(0,0,cv.width,cv.height);
+ const dis=!info;['ptAdd','ptEdit','ptDel','ptRst','ptPng'].forEach(i=>$('#'+i).disabled=dis);$('#ptTitle').textContent='พื้นผิว: '+(m?nameOf(m):'-');
+ if(!info){$('#ptInfo').textContent='ชิ้นนี้ไม่มีพื้นผิวจากเกม (เป็นสีล้วน) — ใช้สีในแท็บ สี/ลาย แทน';return}
+ const mk=maskOf(m,info),bb=maskBBox(mk,info.w,info.h)||{x0:0,y0:0,x1:info.w-1,y1:info.h-1},bw=bb.x1-bb.x0+1,bh=bb.y1-bb.y0+1,id=new ImageData(bw,bh);
+ for(let y=0;y<bh;y++)for(let x=0;x<bw;x++){const a=4*((bb.y0+y)*info.w+bb.x0+x),b=4*(y*bw+x);id.data[b]=info.rgba[a];id.data[b+1]=info.rgba[a+1];id.data[b+2]=info.rgba[a+2];id.data[b+3]=mk[(bb.y0+y)*info.w+bb.x0+x]?255:70}
+ const t=document.createElement('canvas');t.width=bw;t.height=bh;t.getContext('2d').putImageData(id,0,0);const sc=Math.min(cv.width/bw,cv.height/bh),dw=bw*sc,dh=bh*sc;g.imageSmoothingEnabled=true;g.drawImage(t,(cv.width-dw)/2,(cv.height-dh)/2,dw,dh);
+ const n=info.log.filter(e=>e.mesh===m).length,src=info.src&&!String(info.src).startsWith('extra:')?(info.src==='yft:embedded'?'ฝังในไฟล์ .yft':String(info.src).split('>').pop()):null;
+ $('#ptInfo').textContent=`พื้นผิว “${info.name}” ${info.w}×${info.h}\nมาจาก: ${src||'ไฟล์ที่เปิดจากเครื่อง'}\nแก้ไขบนชิ้นนี้: ${n} รายการ`+(src?'':'\n⚠ บันทึกลง dlc.rpf ไม่ได้ — ต้องเปิดผ่าน dlc.rpf')}
+function openPartTex(){if(!sel)return toast('แตะเลือกชิ้นส่วนก่อน');hidePop();ptDraw();$('#ptDlg').hidden=false}
+$('#popTex').onclick=openPartTex;$('#ptX').onclick=()=>$('#ptDlg').hidden=true;
+$('#ptAdd').onclick=()=>{$('#ptDlg').hidden=true;$('#stIn').click()};
+$('#ptEdit').onclick=()=>{const info=sel&&infoOf(sel);if(!info)return;let e=null;for(let i=info.log.length-1;i>=0;i--)if(info.log[i].kind==='sticker'&&info.log[i].mesh===sel){e=info.log[i];break}
+ if(!e)return toast('ยังไม่มีรูปที่เพิ่มบนชิ้นนี้ — กด ➕ เพิ่มรูป');stk.entry=e;stk.info=info;stk.img=e.img;stk.on=true;$('#ptDlg').hidden=true;showBar();status('แก้ไขรูป — ลากบนชิ้นส่วนเพื่อเลื่อน ปรับขนาด/หมุนด้วยแถบด้านล่าง')};
+$('#ptDel').onclick=()=>{const info=sel&&infoOf(sel);if(!info)return;info.orig??=new Uint8Array(info.rgba);info.log=info.log.filter(e=>e.mesh!==sel);texPaint(sel,$('#ptCol').value);stFinish();ptDraw();toast('ลบแล้ว (ทาสีทับพื้นที่ของชิ้นนี้) — กด 💾 บันทึกลง dlc.rpf')};
+$('#ptRst').onclick=()=>{const info=sel&&infoOf(sel);if(!info)return;info.log=info.log.filter(e=>e.mesh!==sel);if(info.orig)replay(info);stFinish();ptDraw();toast('คืนพื้นผิวเดิมของชิ้นนี้แล้ว')};
+$('#ptPng').onclick=()=>guard('กำลังสร้างรูป…',async()=>{const info=sel&&infoOf(sel);if(!info)return;const c=document.createElement('canvas');c.width=info.w;c.height=info.h;c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(info.rgba),info.w,info.h),0,0);
+ const blob=await new Promise(r=>c.toBlob(r,'image/png'));await saveFile(new Uint8Array(await blob.arrayBuffer()),safe(info.name||'texture')+'.png')});
+$('#ptSave').onclick=()=>{$('#ptDlg').hidden=true;if(!project.root){toast('เปิด dlc.rpf ก่อนจึงจะบันทึกได้');return}ptab('out');$('#saveRpf').click()};
 // ---------- delete from pack / load file into pack / credits ----------
 function removeEntry(key){project.remove(key);const r=loaded.get(key);if(r)removeRoot(r);renderFiles();renderAdd();renderOut();toast('ลบ '+key.split('>').pop()+' ออกจากแพ็กแล้ว — มีผลเมื่อกดบันทึก (ยกเลิกได้ที่แท็บบันทึก)')}
 function fillTargets(){const s=$('#addTarget'),prev=s.value,had=s.options.length>0,opts=new Map([[cur,'โฟลเดอร์ที่เปิดอยู่ในแท็บไฟล์ ('+(cur?cur.slice(0,-1).replace(/>/g,' › '):'ราก')+')']]);for(const m of models){const v=m.where==='(ราก)'?'':m.where.replace(/ › /g,'>')+'>';if(!opts.has(v))opts.set(v,v?v.slice(0,-1).replace(/>/g,' › '):'ราก dlc.rpf')}
@@ -256,17 +289,30 @@ $('#panelBtn').onclick=()=>{document.body.classList.toggle('nopanel');inv()};
 // ---------- แปลงมอด GTA SA: ใส่ .dff + .txd แล้วดูโมเดล (ขั้นที่ 1) ----------
 const SA={dff:null,txd:null,dffName:'',txdName:'',images:[]};
 const saInfo=m=>$('#saInfo').textContent=m;
-function saRefresh(){saInfo((SA.dff?'✓ DFF: '+SA.dffName+' ('+(SA.dff.length/1048576).toFixed(1)+' MB)':'ยังไม่ได้เลือก .dff')+'\n'+(SA.txd?'✓ TXD: '+SA.txdName+' ('+(SA.txd.length/1048576).toFixed(1)+' MB)':SA.images.length?'ไม่ได้เลือก .txd — ใช้รูปที่เพิ่มแทน':'ยังไม่ได้เลือก .txd (ไม่บังคับ — หรือเพิ่มรูปเป็นพื้นผิวได้)')+(SA.images.length?'\n✓ รูปพื้นผิว '+SA.images.length+' รูป: '+SA.images.slice(0,8).map(i=>i.name).join(', ')+(SA.images.length>8?'…':''):''));$('#saView').disabled=!SA.dff;$('#saTex').disabled=!SA.txd;saPrepConvert()}
+// texture names the .dff asks for, and which of them the .txd / the added pictures cover — a picture can be tied to any name (its file name no longer has to match)
+const saNameKey=x=>String(x).toLowerCase();
+function saNeedRender(){const box=$('#saNeed');if(!box)return;box.textContent='';if(!SA.dff)return;
+ if(SA.names===undefined){try{const d=parseDff(SA.dff),set=new Set();for(const g of d.geometries)for(const m of g.materials||[])if(m.texture)set.add(m.texture);SA.names=[...set]}catch{SA.names=[]}}
+ if(SA.txd&&SA.txdNames===undefined){try{SA.txdNames=new Set(parseTxd(SA.txd).map(t=>saNameKey(t.name)))}catch{SA.txdNames=new Set()}}
+ const names=SA.names||[],inTxd=n=>!!(SA.txdNames&&SA.txdNames.has(saNameKey(n))),inImg=n=>SA.images.some(i=>saNameKey(i.name)===saNameKey(n));
+ const need=names.filter(n=>!inTxd(n)),spare=SA.images.filter(i=>!names.some(n=>saNameKey(n)===saNameKey(i.name)));if(!need.length)return;
+ const h=document.createElement('div');h.className='muted';h.textContent='พื้นผิวที่ .dff ต้องการแต่ .txd ไม่มี ('+need.length+') — กำหนดรูปให้แต่ละชื่อได้เอง:';box.append(h);
+ const setImg=(n,im)=>{SA.images=SA.images.filter(x=>saNameKey(x.name)!==saNameKey(n));SA.images.push({...im,name:n});saRefresh();toast('ใช้รูปเป็นพื้นผิว “'+n+'” แล้ว — กด “ดูโมเดล” เพื่อดูผล')};
+ for(const n of need.slice(0,80)){const row=document.createElement('div');row.className='nrow';const b=document.createElement('b');b.textContent=(inImg(n)?'✓ ':'✗ ')+n;row.append(b);
+  if(spare.length){const sel=document.createElement('select');sel.innerHTML='<option value="">เลือกจากรูปที่เพิ่มไว้…</option>';spare.forEach((im,i)=>{const o=document.createElement('option');o.value=i;o.textContent=im.name+' ('+im.w+'×'+im.h+')';sel.append(o)});sel.onchange=()=>{if(sel.value!=='')setImg(n,spare[+sel.value])};row.append(sel)}
+  const pick=document.createElement('button');pick.textContent='➕ รูปจากเครื่อง';pick.onclick=async()=>{const im=await pickImage();if(im)setImg(n,im)};row.append(pick);box.append(row)}
+ if(need.length>80){const m=document.createElement('div');m.className='muted';m.textContent='… และอีก '+(need.length-80)+' ชื่อ';box.append(m)}}
+function saRefresh(){saInfo((SA.dff?'✓ DFF: '+SA.dffName+' ('+(SA.dff.length/1048576).toFixed(1)+' MB)':'ยังไม่ได้เลือก .dff')+'\n'+(SA.txd?'✓ TXD: '+SA.txdName+' ('+(SA.txd.length/1048576).toFixed(1)+' MB)':SA.images.length?'ไม่ได้เลือก .txd — ใช้รูปที่เพิ่มแทน':'ยังไม่ได้เลือก .txd (ไม่บังคับ — หรือเพิ่มรูปเป็นพื้นผิวได้)')+(SA.images.length?'\n✓ รูปพื้นผิว '+SA.images.length+' รูป: '+SA.images.slice(0,8).map(i=>i.name).join(', ')+(SA.images.length>8?'…':''):''));$('#saView').disabled=!SA.dff;$('#saTex').disabled=!SA.txd;saPrepConvert();saNeedRender()}
 $('#saBtn').onclick=()=>{saRefresh();$('#saDlg').hidden=false};$('#saX').onclick=()=>$('#saDlg').hidden=true;
 $('#saPickDff').onclick=()=>$('#saDffIn').click();$('#saPickTxd').onclick=()=>$('#saTxdIn').click();
-$('#saDffIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;SA.dff=new Uint8Array(await f.arrayBuffer());SA.dffName=f.name;saRefresh()};
+$('#saDffIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;SA.dff=new Uint8Array(await f.arrayBuffer());SA.dffName=f.name;SA.names=undefined;saRefresh()};
 async function imgRgba(file){const bm=await createImageBitmap(file),c=document.createElement('canvas');c.width=bm.width;c.height=bm.height;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(bm,0,0);const d=x.getImageData(0,0,c.width,c.height);return{w:c.width,h:c.height,rgba:new Uint8Array(d.data.buffer.slice(0))}}
 function pickImage(){return new Promise(res=>{const i=document.createElement('input');i.type='file';i.accept='image/*';i.onchange=async()=>{const f=i.files[0];if(!f)return res(null);try{res(await imgRgba(f))}catch{toast('อ่านรูปไม่ได้');res(null)}};i.oncancel=()=>res(null);i.click()})}
 initTexUI({project,$,toast,guard,saveFile,pickImage});
 $('#saPickImg').onclick=()=>$('#saImgIn').click();$('#saClrImg').onclick=()=>{SA.images=[];saRefresh()};
 $('#saImgIn').onchange=e=>{const fs=[...e.target.files];e.target.value='';if(!fs.length)return;guard('กำลังอ่านรูป…',async()=>{let bad=0;for(const f of fs){try{const im=await imgRgba(f),nm=f.name.replace(/\.[^.]+$/,'').replace(/[^\x21-\x7E]/g,'_').slice(0,31)||'tex'+SA.images.length;SA.images=SA.images.filter(x=>x.name.toLowerCase()!==nm.toLowerCase());SA.images.push({name:nm,...im})}catch{bad++}}saRefresh();toast(bad?'อ่านรูปไม่ได้ '+bad+' ไฟล์':'เพิ่มรูปแล้ว '+SA.images.length+' รูป — ชื่อไฟล์ต้องตรงกับชื่อพื้นผิวใน .dff')})};
-$('#saTxdIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;SA.txd=new Uint8Array(await f.arrayBuffer());SA.txdName=f.name;saRefresh()};
-$('#saView').onclick=async()=>{if(!SA.dff)return;$('#saDlg').hidden=true;await guard('กำลังอ่านโมเดล GTA SA…',async()=>{const {root,stats}=buildSa(SA.dff,SA.txd,SA.dffName);clearWorld();attach(root,'local:sa:'+SA.dffName);$('#title').textContent=SA.dffName;setTool('select');frameAll();ptab('scene');
+$('#saTxdIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;SA.txd=new Uint8Array(await f.arrayBuffer());SA.txdName=f.name;SA.txdNames=undefined;saRefresh()};
+$('#saView').onclick=async()=>{if(!SA.dff)return;$('#saDlg').hidden=true;await guard('กำลังอ่านโมเดล GTA SA…',async()=>{const {root,stats}=buildSa(SA.dff,SA.txd,SA.dffName,SA.images);clearWorld();attach(root,'local:sa:'+SA.dffName);$('#title').textContent=SA.dffName;setTool('select');frameAll();ptab('scene');
  const miss=stats.missing.length?` • พื้นผิวที่ไม่พบใน TXD: ${stats.missing.length} (${stats.missing.slice(0,6).join(', ')}${stats.missing.length>6?'…':''})`:'';
  status(`SA: ${stats.parts} ชิ้น • ${stats.verts.toLocaleString()} จุดยอด • ${Math.round(stats.tris).toLocaleString()} สามเหลี่ยม • พื้นผิว ${stats.textures}/${stats.used.length}`+miss);
  if(stats.missing.length)$('#errlog').textContent='พื้นผิวที่วัสดุอ้างถึงแต่ไม่อยู่ในไฟล์ .txd นี้ (อาจอยู่ใน .txd อื่นของมอด):\n'+stats.missing.join(', ')})};

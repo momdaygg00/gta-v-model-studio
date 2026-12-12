@@ -5,8 +5,9 @@ import * as THREE from 'three';
 import {parseDff,parseTxd,transformPoint} from './rw.js';
 import {makeTexture} from './yft-view.js';
 // GTA SA (.dff + optional .txd) -> THREE.Group. Z-up like GTA V, so the same -90° X rotation as vehicles is used.
-export function buildSa(dffBytes,txdBytes,name='sa.dff'){
- const dff=parseDff(dffBytes),txd=txdBytes?parseTxd(txdBytes):[];const texByName=new Map(),made=new Map();for(const t of txd)texByName.set(t.name.toLowerCase(),t);
+export function buildSa(dffBytes,txdBytes,name='sa.dff',images=[]){
+ const dff=parseDff(dffBytes),txd=txdBytes?parseTxd(txdBytes):[];const texByName=new Map(),made=new Map();for(const t of txd)texByName.set(t.name.toLowerCase(),t);for(const im of images)texByName.set(String(im.name).toLowerCase(),{rgba:im.rgba,width:im.w,height:im.h}); // a picture named like a texture wins over the .txd's (same rule as the converter)
+ 
  const texFor=n=>{const k=String(n||'').toLowerCase();if(!k)return null;if(made.has(k))return made.get(k);const t=texByName.get(k);const tx=t?makeTexture({rgba:t.rgba,width:t.width,height:t.height}):null;made.set(k,tx);return tx};
  const root=new THREE.Group();root.name=name;root.rotation.x=-Math.PI/2;let verts=0,tris=0,parts=0;const missing=new Set(),used=new Set();
  dff.atomics.forEach((a,ai)=>{const g=dff.geometries[a.geometry],f=dff.frames[a.frame];if(!g||!f||!g.positions)return;

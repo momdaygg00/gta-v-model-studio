@@ -8,7 +8,7 @@ import {readResource,deflateRaw} from './rpf.js';
 import {ctxOf,looksLikeDrawable,findDrawables,joaat} from './yft.js';
 import {transformPoint} from './rw.js';
 import {buildYtd,txdToYtdTextures,bgraLevels,mipCount,FMT,BS} from './ytdwrite.js';
-import {rgbaToTexture,shrinkTexture,texBytes} from './texconv.js';
+import {rgbaToTexture,shrinkTexture,texBytes,lazyTex,shrinkLazy,bestFitTexture} from './texconv.js';
 const TYPE_SIZE={0:0,1:4,2:4,3:8,4:4,5:8,6:12,7:16,8:4,9:4,10:4};
 const SEM=['position','blendWeights','blendIndices','normal','colour0','colour1','uv0','uv1','uv2','uv3','uv4','uv5','uv6','uv7','tangent','binormal'];
 const hex2=n=>n.toString(16).padStart(2,'0');
@@ -210,23 +210,29 @@ export async function convertToYft(baseBytes,groups,{onProgress=()=>{},limit=0xF
  throw lastErr||new Error('แปลงไม่สำเร็จ')}
 // .ytd for the converted vehicle: used SA textures + 4x4 solid-colour textures (mc_RRGGBB) for untextured / missing materials
 export async function buildSaYtd(txd,texNames,donorYtd=null,images=[]){const want=new Set(texNames.map(n=>n.toLowerCase())),map=new Map();
- for(const t of txd.filter(t=>want.has(t.name.toLowerCase()))){const b=txdToYtdTextures([t])[0];map.set(t.name.toLowerCase(),b.format==='bgra'&&t.rgba&&(t.width>8||t.height>8)?rgbaToTexture(t.name,t.rgba,t.width,t.height):shrinkTexture(b))}
- for(const im of images){const k=String(im.name).toLowerCase();if(want.has(k))map.set(k,rgbaToTexture(im.name,im.rgba,im.w,im.h))} // a picture named like a texture wins over the .txd's
+ for(const t of txd.filter(t=>want.has(t.name.toLowerCase()))){const b=txdToYtdTextures([t])[0];map.set(t.name.toLowerCase(),b.format==='bgra'&&t.rgba&&(t.width>8||t.height>8)?lazyTex(t.name,t.rgba,t.width,t.height):shrinkTexture(b))}
+ for(const im of images){const k=String(im.name).toLowerCase();if(want.has(k))map.set(k,lazyTex(im.name,im.rgba,im.w,im.h))} // a picture named like a texture wins over the .txd's
  const list=[...map.values()];
  for(const n of texNames){const m=/^mc_([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(n);if(!m)continue;const rgba=new Uint8Array(64);for(let i=0;i<16;i++){rgba[4*i]=parseInt(m[1],16);rgba[4*i+1]=parseInt(m[2],16);rgba[4*i+2]=parseInt(m[3],16);rgba[4*i+3]=255}
   list.push({name:n,width:4,height:4,format:'bgra',levels:bgraLevels(rgba,4,4,mipCount(4,4))})}
  if(donorYtd)return await fillDonorYtd(donorYtd,list); // no silent fallback: a from-scratch .ytd is rejected by the runner
- return buildYtd(list)}
+ return buildYtd(list.map(t=>t.lazy?rgbaToTexture(t.name,t.src.rgba,t.src.w,t.src.h):t))}
 // Fill the donor's own texture dictionary: its page layout / flags / structure stay byte-identical (the runner rejects dictionaries built from scratch);
 // every new texture takes over a donor slot that is big enough (data, size, format, name); the hash/pointer arrays are re-sorted.
 export async function fillDonorYtd(donorBytes,list){const res=await readResource(donorBytes),d=new Uint8Array(res.data),sys=res.systemSize,dv=new DataView(d.buffer),enc=new TextEncoder(),dec=new TextDecoder();
  const n=dv.getUint16(0x38,true),parr=dv.getUint32(0x30,true)-0x50000000,harr=dv.getUint32(0x20,true)-0x50000000,slots=[];
  for(let i=0;i<n;i++){const so=dv.getUint32(parr+8*i,true)-0x50000000,np=dv.getUint32(so+0x28,true)-0x50000000;let e=np;while(d[e])e++;
   slots.push({so,np,nl:e-np+1,name:dec.decode(d.subarray(np,e)),al:(dv.getUint32(so+0x40,true)&0x0fffffff)-1,dp:dv.getUint32(so+0x70,true)-0x60000000,used:null})}
- const need=t=>Math.ceil(texBytes(t)/4096)*4096,low=s=>s.toLowerCase(),ours=list.map(t=>shrinkTexture({...t,name:String(t.name).replace(/[^\x20-\x7E]/g,'_')})).map(t=>({...t,al:need(t)})).sort((a,b)=>b.al-a.al);
+ const need=t=>Math.ceil(texBytes(t)/4096)*4096,low=s=>s.toLowerCase(),ours=list.map(t=>{const n=String(t.name).replace(/[^\x20-\x7E]/g,'_');return t.lazy?{...t,name:n}:shrinkTexture({...t,name:n})}).map(t=>({...t,al:need(t)})).sort((a,b)=>b.al-a.al),assigned=[];
  if(ours.length>slots.length)throw new Error('พื้นผิว '+ours.length+' แบบ มากกว่าช่องของรถฐาน ('+slots.length+') — ลดจำนวนพื้นผิวในรถ SA หรือใช้รถฐานที่มีพื้นผิวมากกว่า');
- for(let k=0;k<ours.length;k++){let t=ours[k],pick=null;for(;;){const fits=slots.filter(s=>!s.used&&s.al>=t.al&&s.dp+s.al<=d.length-sys);pick=fits.find(s=>low(s.name)===low(t.name))||fits.sort((a,b)=>a.al-b.al)[0];if(pick||t.levels.length<=1)break;t={...t,width:Math.max(1,t.width>>1),height:Math.max(1,t.height>>1),levels:t.levels.slice(1)};t.al=need(t)} // too big for every free slot: use the next smaller mip
-  if(!pick)throw new Error('ไม่มีช่องในรถฐานพอสำหรับพื้นผิว '+t.name);ours[k]=t;pick.used=t}
+ for(let k=0;k<ours.length;k++){let t=ours[k],pick=null;for(;;){const fits=slots.filter(s=>!s.used&&s.al>=t.al&&s.dp+s.al<=d.length-sys);pick=fits.find(s=>low(s.name)===low(t.name))||fits.sort((a,b)=>a.al-b.al)[0];if(pick||(t.lazy?Math.max(t.width,t.height)<=4:t.levels.length<=1))break;t=t.lazy?shrinkLazy(t):{...t,width:Math.max(1,t.width>>1),height:Math.max(1,t.height>>1),levels:t.levels.slice(1)};t.al=need(t)} // too big for every free slot: use the next smaller mip
+  if(!pick)throw new Error('ไม่มีช่องในรถฐานพอสำหรับพื้นผิว '+t.name);
+  if(t.lazy){const src=t.src;t={...bestFitTexture(t.name,src.rgba,src.w,src.h,pick.al,{maxDim:Math.max(t.width,t.height),allowBgra:false}),src,fromLazy:true};t.al=need(t)} // sharpest DXT that fits this slot
+  ours[k]=t;pick.used=t;assigned[k]=pick}
+ // pass 2: slots nobody got are free — textures that came from a picture move into a free slot big enough for UNCOMPRESSED BGRA at the same size (no block artefacts at all)
+ const lim=d.length-sys;for(const x of ours.map((t,k)=>({t,k})).filter(x=>x.t.fromLazy&&x.t.format!=='bgra').sort((a,b)=>a.t.al-b.t.al)){const t=x.t,src=t.src;
+  const free=slots.filter(s=>!s.used&&s.dp+s.al<=lim).sort((a,b)=>a.al-b.al);for(const f of free){const nt=bestFitTexture(t.name,src.rgba,src.w,src.h,f.al,{maxDim:Math.max(t.width,t.height)});
+   if(nt.format==='bgra'&&nt.width===t.width&&nt.height===t.height){nt.al=need(nt);nt.src=src;nt.fromLazy=true;assigned[x.k].used=null;f.used=nt;assigned[x.k]=f;ours[x.k]=nt;break}}}
  let pool=Math.ceil(Math.max(...slots.map(s=>s.np+s.nl))/16)*16;const nameAt=str=>{const b=enc.encode(str);if(pool+b.length+1>sys)throw new Error('พื้นที่ชื่อพื้นผิวไม่พอ');d.fill(0,pool,pool+b.length+1);d.set(b,pool);const o=pool;pool=Math.ceil((pool+b.length+1)/16)*16;return o};
  const newNames=new Set(ours.map(t=>low(t.name)));let k=0;
  for(const s of slots){if(s.used){const t=s.used,f=FMT[t.format];if(!f)throw new Error('รูปแบบพื้นผิวไม่รองรับ: '+t.format);

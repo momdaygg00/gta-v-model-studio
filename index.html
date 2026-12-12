@@ -19,7 +19,8 @@
   <nav id="dock"><button data-m="select" class="on"><i>➤</i>เลือก</button><button data-m="translate"><i>✥</i>ย้าย</button><button data-m="rotate"><i>⟳</i>หมุน</button><button data-m="scale"><i>⤢</i>ขนาด</button><button data-m="free"><i>✋</i>อิสระ</button><button id="colBtn"><i>🎨</i>สี</button><button id="delBtn"><i>🗑</i>ลบ</button></nav>
   <div id="pop" hidden><div class="ph"><input id="popName" aria-label="ชื่อชิ้นส่วน"><button id="popX">✕</button></div><div class="pal" id="popPal"></div>
    <div class="row"><button data-m="translate">ย้าย</button><button data-m="rotate">หมุน</button><button data-m="scale">ขนาด</button><button data-m="free">✋ อิสระ</button></div>
-   <div class="row"><button id="popStk">🏷 สติกเกอร์</button><button id="popImg">🖼 ลาย</button><button id="popHide">🙈 ซ่อน</button><button id="popExp">💾 .yft</button><button id="popDel">🗑 ลบ</button></div></div>
+   <div class="row"><button id="popTex" class="pill">🎨 พื้นผิว</button><button id="popImg" title="ดูในแอปเท่านั้น ไม่ถูกบันทึกลงเกม">🖼 ลาย (ในแอป)</button><button id="popHide">🙈 ซ่อน</button><button id="popExp">💾 .yft</button><button id="popDel">🗑 ลบ</button></div></div>
+  <div id="stBar" hidden><div class="sbt">ปรับรูป — ลากบนชิ้นส่วนเพื่อเลื่อน • แตะตำแหน่งใหม่เพื่อย้าย</div><label>ขนาด <input type="range" id="sbSize" min="0.02" max="1" step="0.01"></label><label>หมุน <input type="range" id="sbRot" min="-180" max="180" step="1"></label><div class="row"><button id="sbDel">🗑 เอารูปนี้ออก</button><button id="sbDone" class="pill">✓ เสร็จ</button></div></div>
   <div id="start"><div class="car">M</div><h1>Momday</h1><p>เปิด <b>dlc.rpf</b> หรือไฟล์ .yft / .ydr / .ydd / .glb / .obj / .stl</p><button id="startBtn" class="pill big">📂 เปิดไฟล์…</button><div id="startErr"></div></div>
   <div id="busy" hidden><div class="spin"></div><span id="busyTxt">กำลังทำงาน…</span></div><div id="toast"></div></section>
  <aside id="panel"><div id="ptabs"><button data-t="scene" class="on">ชิ้นส่วน</button><button data-t="xf">ปรับ</button><button data-t="mat">สี/ลาย</button><button data-t="files">ไฟล์</button><button data-t="out">บันทึก</button></div>
@@ -46,11 +47,18 @@
  <label class="fld">ไฟล์พื้นผิว (.ytd) <select id="texYtd"></select></label>
  <div class="muted">ถอดรูปออกเป็น PNG • เปลี่ยนรูป (ย่อ/ขยายให้พอดีขนาดเดิม) • ทำเป็นสีล้วน • ใส่รูปให้ชื่อที่ชิ้นส่วนต้องการแต่ไม่มี — แก้เสร็จกด 💾 บันทึก</div>
  <div id="texBody"></div></div></div>
+<div id="ptDlg" hidden><div class="card"><div class="ph"><b id="ptTitle">พื้นผิวของชิ้นส่วน</b><button id="ptX">✕</button></div>
+ <canvas id="ptCv" width="220" height="220"></canvas><div id="ptInfo" class="muted" style="white-space:pre-wrap"></div>
+ <div class="row"><button id="ptAdd" class="pill">➕ เพิ่มรูป</button><button id="ptEdit">✏️ แก้ไข (เลื่อน/ย่อขยาย/หมุน)</button></div>
+ <div class="row"><button id="ptDel">⬜ ลบ (ทาสีทับ)</button><input type="color" id="ptCol" value="#ffffff" aria-label="สีที่ใช้ทาทับ"><button id="ptRst">↺ คืนพื้นผิวเดิม</button></div>
+ <div class="row"><button id="ptPng">⬇ ถอดเป็นรูป</button><button id="ptSave" class="pill">💾 บันทึกลง dlc.rpf</button></div>
+ <p class="note">รูปที่เพิ่ม / สีที่ทา จะเขียนลงพื้นผิวของรถในไฟล์เกมตอนกดบันทึก (เฉพาะพื้นที่ของชิ้นนี้)</p></div></div>
 <div id="saDlg" hidden><div class="card"><div class="ph"><b>แปลงมอด GTA San Andreas</b><button id="saX">✕</button></div>
  <p class="muted">เลือกไฟล์ .dff กับ .txd ของรถ SA แล้วกด “แปลงเป็น dlc.rpf” ได้มอดแอดออน GTA V ทันที (โครงสร้างรถ GTA V ฝังอยู่ในแอพแล้ว ไม่ต้องเปิดไฟล์อื่น)</p>
  <div class="row"><button id="saPickDff">📂 เลือก .dff</button><button id="saPickTxd">🖼 เลือก .txd</button></div>
  <div class="row"><button id="saPickImg" class="pill">🖼 เพิ่มรูปเป็นพื้นผิว (ไม่ต้องมี .txd)</button><button id="saClrImg" class="pill">ล้างรูป</button></div>
   <div id="saInfo" class="muted" style="white-space:pre-wrap;margin:8px 0"></div>
+ <div id="saNeed"></div>
  <details><summary class="muted">เครื่องมืออื่น: ดูโมเดล / แปลงพื้นผิวอย่างเดียว</summary>
  <button id="saView" class="pill big" disabled>👁 ดูโมเดล</button>
  <button id="saTex" disabled>🎨 แปลงพื้นผิว (.txd → .ytd ของ GTA V)</button>
