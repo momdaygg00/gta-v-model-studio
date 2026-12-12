@@ -60,3 +60,9 @@ export async function bakeYtd(bytes,edits){const res=await readResource(bytes),y
   rep.push({name,changed:ch})}
  const comp=await deflateRaw(res.data);if(comp.length+16>0xFFFFFE)throw new Error('.ytd หลังบีบอัดใหญ่เกิน 16 MB — ยังเขียนลง RPF ไม่ได้');
  const out=new Uint8Array(16+comp.length);out.set(bytes.subarray(0,16));out.set(comp,16);return{bytes:out,report:rep}}
+
+// ---- encoding whole textures (used when a picture / uncompressed texture has to become a game texture) ----
+export const hasAlpha=rgba=>{for(let i=3;i<rgba.length;i+=4)if(rgba[i]<250)return true;return false};
+// RGBA -> [level0, level1, ...] as DXT blocks (fmt 'dxt1' | 'dxt5'), box-filter mip chain
+export function encodeLevels(rgba,w,h,fmt,levelCount){const chain=mipChain(rgba,w,h,levelCount),out=[],bs=BS[fmt];
+ for(const L of chain){const bw=Math.max(1,(L.w+3)>>2),bh=Math.max(1,(L.h+3)>>2),d=new Uint8Array(bw*bh*bs);for(let by=0;by<bh;by++)for(let bx=0;bx<bw;bx++)encodeBlock(fmt,blockPx(L.rgba,L.w,L.h,bx,by),d,(by*bw+bx)*bs);out.push(d)}return out}

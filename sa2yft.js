@@ -8,6 +8,7 @@ import {readResource,deflateRaw} from './rpf.js';
 import {ctxOf,looksLikeDrawable,findDrawables,joaat} from './yft.js';
 import {transformPoint} from './rw.js';
 import {buildYtd,txdToYtdTextures,bgraLevels,mipCount,FMT,BS} from './ytdwrite.js';
+import {rgbaToTexture,shrinkTexture,texBytes} from './texconv.js';
 const TYPE_SIZE={0:0,1:4,2:4,3:8,4:4,5:8,6:12,7:16,8:4,9:4,10:4};
 const SEM=['position','blendWeights','blendIndices','normal','colour0','colour1','uv0','uv1','uv2','uv3','uv4','uv5','uv6','uv7','tangent','binormal'];
 const hex2=n=>n.toString(16).padStart(2,'0');
@@ -20,9 +21,12 @@ function frameTag(frames,fi){for(let x=fi,guard=0;x>=0&&x<frames.length&&guard<6
 // 'bike' (only front/rear wheel), 'car' (4 wheels) or 'unknown'
 export function vehicleKind(groups){const t=new Set(groups.map(g=>g.tag));return['lf','rf','lr','rr','lb','rb'].some(x=>t.has(x))?'car':(t.has('F')||t.has('R'))?'bike':'unknown'}
 export const donorKind=bones=>bones?.has('wheel_rf')||bones?.has('wheel_rr')?'car':bones?.has('wheel_lf')?'bike':'unknown';
-export function prepareSa(dff,txd,{skip=/_(dam|vlo)$/i}={}){
- const byName=new Map();for(const t of txd)byName.set(t.name.toLowerCase(),t);const groups=new Map(),notes={skippedAtomics:0,missing:new Set(),tinted:0,materials:0};
- for(const a of dff.atomics){const g=dff.geometries[a.geometry],f=dff.frames[a.frame];if(!g||!f||!g.positions)continue;if(skip.test((f.name||'').trim())){notes.skippedAtomics++;continue}
+const dupSig=(g,w)=>{const n=g.positions.length/3;let h=(n*31+g.tri.length)|0;const step=Math.max(1,Math.floor(n/48));for(let i=0;i<n;i+=step){const p=transformPoint(w,g.positions[3*i],g.positions[3*i+1],g.positions[3*i+2]);h=(Math.imul(h,33)+Math.round(p[0]*1000))|0;h=(Math.imul(h,33)+Math.round(p[1]*1000))|0;h=(Math.imul(h,33)+Math.round(p[2]*1000))|0}return n+':'+h};
+// parts the game never shows at full detail: very-low / low LOD copies, damaged versions, optional extras, and exact duplicate meshes
+export function prepareSa(dff,txd,{skip=/(_(dam|vlo|lo|dam_lo)|_lod\d*|_dam\d*)$|^extra\d/i}={}){
+ const byName=new Map();for(const t of txd)byName.set(t.name.toLowerCase(),t);const groups=new Map(),seen=new Set(),notes={skippedAtomics:0,duplicates:0,skippedNames:[],missing:new Set(),tinted:0,materials:0};
+ for(const a of dff.atomics){const g=dff.geometries[a.geometry],f=dff.frames[a.frame];if(!g||!f||!g.positions)continue;if(skip.test((f.name||'').trim())){notes.skippedAtomics++;if(notes.skippedNames.length<12)notes.skippedNames.push((f.name||'').trim());continue}
+  {const sg=dupSig(g,f.world);if(seen.has(sg)){notes.duplicates++;continue}seen.add(sg)}
   const w=f.world,tag=frameTag(dff.frames,a.frame),byMat=new Map();for(let i=0;i<g.tri.length;i+=4){let b=byMat.get(g.tri[i+3]);if(!b)byMat.set(g.tri[i+3],b=[]);b.push(g.tri[i],g.tri[i+1],g.tri[i+2])}
   for(const [mi,tris] of byMat){const mat=g.materials[mi]||{color:[200,200,200,255],texture:null},tl=(mat.texture||'').toLowerCase();notes.materials++;let key,tex=null,color=null;
    if(tl&&byName.has(tl)){tex=byName.get(tl).name;key='t:'+tl;if(!(mat.color[0]>=250&&mat.color[1]>=250&&mat.color[2]>=250))notes.tinted++}
@@ -205,10 +209,13 @@ export async function convertToYft(baseBytes,groups,{onProgress=()=>{},limit=0xF
   r.stats.originalVertices=total;r.stats.fit=fit;r.stats.boundBones=[...new Set(chunks.map(x=>x.tag).filter(Boolean))].map(t=>t+'→'+TAGBONE[t]).join(' ');r.stats.weldResolution=R;r.chunks=chunks;return r}
  throw lastErr||new Error('แปลงไม่สำเร็จ')}
 // .ytd for the converted vehicle: used SA textures + 4x4 solid-colour textures (mc_RRGGBB) for untextured / missing materials
-export async function buildSaYtd(txd,texNames,donorYtd=null){const want=new Set(texNames.map(n=>n.toLowerCase())),list=txdToYtdTextures(txd.filter(t=>want.has(t.name.toLowerCase())));
+export async function buildSaYtd(txd,texNames,donorYtd=null,images=[]){const want=new Set(texNames.map(n=>n.toLowerCase())),map=new Map();
+ for(const t of txd.filter(t=>want.has(t.name.toLowerCase()))){const b=txdToYtdTextures([t])[0];map.set(t.name.toLowerCase(),b.format==='bgra'&&t.rgba&&(t.width>8||t.height>8)?rgbaToTexture(t.name,t.rgba,t.width,t.height):shrinkTexture(b))}
+ for(const im of images){const k=String(im.name).toLowerCase();if(want.has(k))map.set(k,rgbaToTexture(im.name,im.rgba,im.w,im.h))} // a picture named like a texture wins over the .txd's
+ const list=[...map.values()];
  for(const n of texNames){const m=/^mc_([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(n);if(!m)continue;const rgba=new Uint8Array(64);for(let i=0;i<16;i++){rgba[4*i]=parseInt(m[1],16);rgba[4*i+1]=parseInt(m[2],16);rgba[4*i+2]=parseInt(m[3],16);rgba[4*i+3]=255}
   list.push({name:n,width:4,height:4,format:'bgra',levels:bgraLevels(rgba,4,4,mipCount(4,4))})}
- if(donorYtd){try{return await fillDonorYtd(donorYtd,list)}catch(e){console.warn('ytd in-place failed, building a new one:',e.message)}}
+ if(donorYtd)return await fillDonorYtd(donorYtd,list); // no silent fallback: a from-scratch .ytd is rejected by the runner
  return buildYtd(list)}
 // Fill the donor's own texture dictionary: its page layout / flags / structure stay byte-identical (the runner rejects dictionaries built from scratch);
 // every new texture takes over a donor slot that is big enough (data, size, format, name); the hash/pointer arrays are re-sorted.
@@ -216,8 +223,10 @@ export async function fillDonorYtd(donorBytes,list){const res=await readResource
  const n=dv.getUint16(0x38,true),parr=dv.getUint32(0x30,true)-0x50000000,harr=dv.getUint32(0x20,true)-0x50000000,slots=[];
  for(let i=0;i<n;i++){const so=dv.getUint32(parr+8*i,true)-0x50000000,np=dv.getUint32(so+0x28,true)-0x50000000;let e=np;while(d[e])e++;
   slots.push({so,np,nl:e-np+1,name:dec.decode(d.subarray(np,e)),al:(dv.getUint32(so+0x40,true)&0x0fffffff)-1,dp:dv.getUint32(so+0x70,true)-0x60000000,used:null})}
- const need=t=>Math.ceil(t.levels.reduce((a,l)=>a+l.length,0)/4096)*4096,low=s=>s.toLowerCase(),ours=list.map(t=>({...t,name:String(t.name).replace(/[^\x20-\x7E]/g,'_'),al:0})).map(t=>({...t,al:need(t)})).sort((a,b)=>b.al-a.al);
- for(const t of ours){const fits=slots.filter(s=>!s.used&&s.al>=t.al&&s.dp+s.al<=d.length-sys),same=fits.find(s=>low(s.name)===low(t.name)),pick=same||fits.sort((a,b)=>a.al-b.al)[0];if(!pick)throw new Error('ไม่มีช่องในรถฐานพอสำหรับพื้นผิว '+t.name);pick.used=t}
+ const need=t=>Math.ceil(texBytes(t)/4096)*4096,low=s=>s.toLowerCase(),ours=list.map(t=>shrinkTexture({...t,name:String(t.name).replace(/[^\x20-\x7E]/g,'_')})).map(t=>({...t,al:need(t)})).sort((a,b)=>b.al-a.al);
+ if(ours.length>slots.length)throw new Error('พื้นผิว '+ours.length+' แบบ มากกว่าช่องของรถฐาน ('+slots.length+') — ลดจำนวนพื้นผิวในรถ SA หรือใช้รถฐานที่มีพื้นผิวมากกว่า');
+ for(let k=0;k<ours.length;k++){let t=ours[k],pick=null;for(;;){const fits=slots.filter(s=>!s.used&&s.al>=t.al&&s.dp+s.al<=d.length-sys);pick=fits.find(s=>low(s.name)===low(t.name))||fits.sort((a,b)=>a.al-b.al)[0];if(pick||t.levels.length<=1)break;t={...t,width:Math.max(1,t.width>>1),height:Math.max(1,t.height>>1),levels:t.levels.slice(1)};t.al=need(t)} // too big for every free slot: use the next smaller mip
+  if(!pick)throw new Error('ไม่มีช่องในรถฐานพอสำหรับพื้นผิว '+t.name);ours[k]=t;pick.used=t}
  let pool=Math.ceil(Math.max(...slots.map(s=>s.np+s.nl))/16)*16;const nameAt=str=>{const b=enc.encode(str);if(pool+b.length+1>sys)throw new Error('พื้นที่ชื่อพื้นผิวไม่พอ');d.fill(0,pool,pool+b.length+1);d.set(b,pool);const o=pool;pool=Math.ceil((pool+b.length+1)/16)*16;return o};
  const newNames=new Set(ours.map(t=>low(t.name)));let k=0;
  for(const s of slots){if(s.used){const t=s.used,f=FMT[t.format];if(!f)throw new Error('รูปแบบพื้นผิวไม่รองรับ: '+t.format);
@@ -245,3 +254,14 @@ export async function stripDonorYtd(ytdBytes,yftBytes){const yr=await readResour
  for(let i=0;i<n;i++){const so=dv.getUint32(parr+8*i,true)-0x50000000,np=dv.getUint32(so+0x28,true)-0x50000000;let e=np;while(d[e])e++;const nm=new TextDecoder().decode(d.subarray(np,e)).toLowerCase();
   if(keep.has(nm)){kept++;continue}const al=(dv.getUint32(so+0x40,true)&0x0fffffff)-1,dp=dv.getUint32(so+0x70,true)-0x60000000;if(al>0&&sys+dp+al<=d.length){d.fill(0,sys+dp,sys+dp+al);zeroed++}}
  const comp=await deflateRaw(d),out=new Uint8Array(16+comp.length);out.set(ytdBytes.subarray(0,16));out.set(comp,16);return{bytes:out,kept,zeroed}}
+
+export async function ytdSlotCount(bytes){const res=await readResource(bytes);return new DataView(res.data.buffer,res.data.byteOffset,res.data.length).getUint16(0x38,true)}
+// the donor's .ytd has a fixed number of texture slots: merge near-identical solid colours, then turn the least used textures into their average colour
+export function limitTextures(groups,max,txd=[]){const hex=c=>c.map(v=>v.toString(16).padStart(2,'0')).join(''),cnt=gs=>new Set(gs.map(g=>g.tex.toLowerCase())).size;if(cnt(groups)<=max)return{groups,changed:0};
+ const avg=name=>{const t=txd.find(x=>x.name.toLowerCase()===name.toLowerCase());if(!t||!t.rgba)return[160,160,160];let r=0,g=0,b=0,n=0;const st=Math.max(1,(t.rgba.length>>2)>>12);for(let i=0;i<t.rgba.length;i+=4*st){r+=t.rgba[i];g+=t.rgba[i+1];b+=t.rgba[i+2];n++}return[Math.round(r/n),Math.round(g/n),Math.round(b/n)]};
+ const regroup=list=>{const m=new Map();for(const g of list){const k=(g.solid?'c:'+hex(g.color):'t:'+g.tex.toLowerCase())+(g.tag?'#'+g.tag:''),x=m.get(k);if(x)x.parts=x.parts.concat(g.parts);else m.set(k,{...g,key:k,parts:g.parts.slice()})}return[...m.values()]};
+ let gs=groups;const qz=(c,q)=>c.map(v=>Math.min(255,Math.round(v/q)*q));
+ for(const q of [8,16,32,64]){gs=regroup(gs.map(g=>g.solid?{...g,color:qz(g.color,q),tex:'mc_'+hex(qz(g.color,q))}:g));if(cnt(gs)<=max)return{groups:gs,changed:q}}
+ const use=g=>g.parts.reduce((t,p)=>t+p.pos.length/3,0);
+ while(cnt(gs)>max){const cand=gs.filter(g=>!g.solid).sort((a,b)=>use(a)-use(b))[0];if(!cand)break;const c=qz(avg(cand.tex),16);gs=regroup(gs.map(g=>g===cand?{...g,solid:true,color:c,tex:'mc_'+hex(c)}:g))}
+ return{groups:gs,changed:-1}}

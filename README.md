@@ -1,3 +1,14 @@
+# v0.16.0 — more donors, in-game names, textures that always fit, pictures as textures, cleaner SA parts
+- Why some converted cars would not spawn (found in the pack you sent): its .ytd had been built from scratch because the textures (3264x3264 / 1280x1280 photos) did not fit the donor's texture slots, and the runner rejects from-scratch dictionaries. Now textures are capped at 1024 and, if no free donor slot is big enough, the next smaller mip is used (exact: the mip is already in the chain). There is no silent fallback to the from-scratch builder any more.
+- Pictures as textures: "เพิ่มรูปเป็นพื้นผิว" (png/jpg, several at once). The file name is the texture name used in the .dff; a picture overrides the same-named texture of the .txd. Pictures become DXT1 (DXT5 with transparency) with mips (`texconv.js`, `paint.encodeLevels`).
+- Uncompressed textures of a .txd are compressed to DXT the same way (they used to become huge BGRA textures).
+- Too many textures for the donor's slots (Giorno has 25): similar solid colours are merged, then the least used textures become their average colour (`limitTextures`).
+- Unnecessary SA parts are dropped: *_vlo / *_lo / *_dam / *_lodN / extraN frames and exact duplicate meshes; the result lists what was removed.
+- Names in game: every language's global.gxt2 gets a label for the new model name with the name you typed (`gxt2.js`; Latin text only, Thai is not in the game font). The Giorno donor carries the language tables copied from the Wave donor.
+- Donors: + Honda Giorno 125 (automatic scooter, `donor/scooter_giorno.rpf`, 2.2 MB). "อัตโนมัติ" picks, among donors of the right kind, the one whose wheelbase needs the least scaling.
+- txd that cannot be read: the message now says to convert it or add its pictures with the new button (the format in your screenshot, rf=0x58440000, is not D3D8/D3D9 — send the file to add it).
+- Tests: test/gxt2.test.mjs; ytdfill / inline / paintbake still pass with the slim donor.
+
 # v0.15.0 — slim bundled donor (fits GitHub's 25 MB upload limit), donor registry, car parts, sticker drag
 - The bundled donor is now `donor/bike_wave.rpf` (2.9 MB instead of 38 MB): the Wave pack with the old high-LOD geometry buffers zeroed (`stripDonorYft`, slot 0 is kept because its triangle winding decides whether SA faces are flipped) and every texture the donor's shaders do not reference by name zeroed (`stripDonorYtd`). Converting from it gives byte-identical .yft output to converting from the full donor (checked). Delete the old `donor/wave125s_mds.rpf` from the repo.
 - Donor registry (`donors.js`): built-in bike donor + any dlc.rpf the user adds once with "เพิ่มรถฐานของฉัน" (kept in IndexedDB). "อัตโนมัติ" picks the donor by vehicle kind (SA wheel frames: 2 = bike, 4 = car; donor wheel bones decide the donor's kind). A car needs a car donor (none bundled yet).

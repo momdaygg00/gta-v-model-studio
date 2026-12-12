@@ -12,7 +12,7 @@ import {Project} from './project.js';
 import {buildYft} from './yft-view.js';
 import {buildSa} from './sa-view.js';
 import {parseTxd,parseDff} from './rw.js';
-import {prepareSa,convertToYft,buildSaYtd,vehicleKind,probeBase} from './sa2yft.js';
+import {prepareSa,convertToYft,buildSaYtd,vehicleKind,probeBase,alignGroups,limitTextures,ytdSlotCount} from './sa2yft.js';
 import {allDonors,saveUserDonor,findMainYft} from './donors.js';
 import {buildAddonPack,safeModelName} from './addon.js';
 import {buildYtd,txdToYtdTextures} from './ytdwrite.js';
@@ -253,12 +253,15 @@ console.info('%cMomday','font-weight:bold;color:#3b82f6','© 2026 Momday — dev
 
 $('#panelBtn').onclick=()=>{document.body.classList.toggle('nopanel');inv()};
 // ---------- แปลงมอด GTA SA: ใส่ .dff + .txd แล้วดูโมเดล (ขั้นที่ 1) ----------
-const SA={dff:null,txd:null,dffName:'',txdName:''};
+const SA={dff:null,txd:null,dffName:'',txdName:'',images:[]};
 const saInfo=m=>$('#saInfo').textContent=m;
-function saRefresh(){saInfo((SA.dff?'✓ DFF: '+SA.dffName+' ('+(SA.dff.length/1048576).toFixed(1)+' MB)':'ยังไม่ได้เลือก .dff')+'\n'+(SA.txd?'✓ TXD: '+SA.txdName+' ('+(SA.txd.length/1048576).toFixed(1)+' MB)':'ยังไม่ได้เลือก .txd (ไม่บังคับ แต่จะไม่มีพื้นผิว)'));$('#saView').disabled=!SA.dff;$('#saTex').disabled=!SA.txd;saPrepConvert()}
+function saRefresh(){saInfo((SA.dff?'✓ DFF: '+SA.dffName+' ('+(SA.dff.length/1048576).toFixed(1)+' MB)':'ยังไม่ได้เลือก .dff')+'\n'+(SA.txd?'✓ TXD: '+SA.txdName+' ('+(SA.txd.length/1048576).toFixed(1)+' MB)':SA.images.length?'ไม่ได้เลือก .txd — ใช้รูปที่เพิ่มแทน':'ยังไม่ได้เลือก .txd (ไม่บังคับ — หรือเพิ่มรูปเป็นพื้นผิวได้)')+(SA.images.length?'\n✓ รูปพื้นผิว '+SA.images.length+' รูป: '+SA.images.slice(0,8).map(i=>i.name).join(', ')+(SA.images.length>8?'…':''):''));$('#saView').disabled=!SA.dff;$('#saTex').disabled=!SA.txd;saPrepConvert()}
 $('#saBtn').onclick=()=>{saRefresh();$('#saDlg').hidden=false};$('#saX').onclick=()=>$('#saDlg').hidden=true;
 $('#saPickDff').onclick=()=>$('#saDffIn').click();$('#saPickTxd').onclick=()=>$('#saTxdIn').click();
 $('#saDffIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;SA.dff=new Uint8Array(await f.arrayBuffer());SA.dffName=f.name;saRefresh()};
+async function imgRgba(file){const bm=await createImageBitmap(file),c=document.createElement('canvas');c.width=bm.width;c.height=bm.height;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(bm,0,0);const d=x.getImageData(0,0,c.width,c.height);return{w:c.width,h:c.height,rgba:new Uint8Array(d.data.buffer.slice(0))}}
+$('#saPickImg').onclick=()=>$('#saImgIn').click();$('#saClrImg').onclick=()=>{SA.images=[];saRefresh()};
+$('#saImgIn').onchange=e=>{const fs=[...e.target.files];e.target.value='';if(!fs.length)return;guard('กำลังอ่านรูป…',async()=>{let bad=0;for(const f of fs){try{const im=await imgRgba(f),nm=f.name.replace(/\.[^.]+$/,'').replace(/[^\x21-\x7E]/g,'_').slice(0,31)||'tex'+SA.images.length;SA.images=SA.images.filter(x=>x.name.toLowerCase()!==nm.toLowerCase());SA.images.push({name:nm,...im})}catch{bad++}}saRefresh();toast(bad?'อ่านรูปไม่ได้ '+bad+' ไฟล์':'เพิ่มรูปแล้ว '+SA.images.length+' รูป — ชื่อไฟล์ต้องตรงกับชื่อพื้นผิวใน .dff')})};
 $('#saTxdIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;SA.txd=new Uint8Array(await f.arrayBuffer());SA.txdName=f.name;saRefresh()};
 $('#saView').onclick=async()=>{if(!SA.dff)return;$('#saDlg').hidden=true;await guard('กำลังอ่านโมเดล GTA SA…',async()=>{const {root,stats}=buildSa(SA.dff,SA.txd,SA.dffName);clearWorld();attach(root,'local:sa:'+SA.dffName);$('#title').textContent=SA.dffName;setTool('select');frameAll();ptab('scene');
  const miss=stats.missing.length?` • พื้นผิวที่ไม่พบใน TXD: ${stats.missing.length} (${stats.missing.slice(0,6).join(', ')}${stats.missing.length>6?'…':''})`:'';
@@ -277,6 +280,8 @@ $('#saTexRpf').onclick=()=>{if(!saYtd)return;if(!project.root)return toast('เ�
 let saPack=null;
 const donorCache=new Map();
 async function loadDonor(rec){let d=donorCache.get(rec.id);if(d)return d;let buf;if(rec.url){const r=await fetch(rec.url);if(!r.ok)throw new Error('โหลดรถฐานในแอพไม่ได้ ('+rec.url+')');buf=await r.arrayBuffer()}else buf=rec.data;const b=new Blob([buf]);b.name='dlc.rpf';const p=new Project();await p.open(b);d={p,key:rec.key,name:rec.name,kind:rec.kind};donorCache.set(rec.id,d);return d}
+async function pickDonor(all,kind,groups){const c=all.filter(d=>kind==='unknown'||d.kind===kind);if(!c.length)return null;if(c.length===1)return c[0];let best=c[0],bs=1e9;
+ for(const rec of c){try{const d=await loadDonor(rec),pr=await probeBase(await d.p.baseBytes(d.key)),f=alignGroups(groups,pr.bones).fit,s=f?Math.abs(Math.log(f.scale))+Math.abs(f.pitchDeg)/45:0.8;if(s<bs){bs=s;best=rec}}catch{}}return best} // the donor whose wheelbase needs the least scaling
 async function saPrepConvert(){const sel=$('#saBaseSel'),keep=sel.value,list=(project.root&&typeof models!=='undefined'?models:[]).filter(m=>m.kind==='yft'&&!m.hi);sel.innerHTML='';
  const add=(v,t)=>{const o=document.createElement('option');o.value=v;o.textContent=t;sel.appendChild(o)};
  add('auto','อัตโนมัติ — เลือกรถฐานตามชนิดรถ (มอเตอร์ไซค์ / รถยนต์)');
@@ -289,19 +294,23 @@ $('#saDonorIn').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)r
  await saveUserDonor(rec);donorCache.set(rec.id,{p,key,name:rec.name,kind:rec.kind});await saPrepConvert();$('#saBaseSel').value=rec.id;toast('เพิ่มรถฐานแล้ว: '+rec.name+' — แอพจำไว้ให้แล้ว')})};
 $('#saConvert').onclick=()=>guard('กำลังแปลงเป็นมอด GTA V…',async()=>{const sel=$('#saBaseSel').value;if(!sel||!SA.dff)return toast('เลือกไฟล์ .dff ก่อน');
  const name=safeModelName($('#saName').value||SA.dffName),prog=m=>{$('#busyTxt').textContent=m},step=async m=>{prog(m);await tick()};
- await step('อ่านโมเดล SA…');const txd=SA.txd?parseTxd(SA.txd):[],{groups,notes}=prepareSa(parseDff(SA.dff),txd);if(!groups.length)throw new Error('ไม่พบเรขาคณิตในไฟล์ .dff');
+ await step('อ่านโมเดล SA…');let txd=[];if(SA.txd){try{txd=parseTxd(SA.txd)}catch(e){throw new Error('อ่าน .txd ไม่ได้: '+e.message+' — ลองแปลงไฟล์ .txd ด้วยโปรแกรมแปลง (TXD Workshop) หรือใส่เป็นรูปด้วยปุ่ม “เพิ่มรูปเป็นพื้นผิว” แทน')}}
+ const prep=prepareSa(parseDff(SA.dff),txd);let groups=prep.groups;const notes=prep.notes;if(!groups.length)throw new Error('ไม่พบเรขาคณิตในไฟล์ .dff');
  const kind=vehicleKind(groups);let P=project,base=sel,dnote='';
- if(sel==='auto'||/^(builtin|user):/.test(sel)){const all=await allDonors();const rec=sel==='auto'?(all.find(d=>d.kind===kind)||(kind==='unknown'?all[0]:null)):all.find(d=>d.id===sel);
+ if(sel==='auto'||/^(builtin|user):/.test(sel)){const all=await allDonors();const rec=sel==='auto'?await pickDonor(all,kind,groups):all.find(d=>d.id===sel);
   if(!rec)throw new Error(kind==='car'?'ยังไม่มีรถฐานแบบรถยนต์ — กด “เพิ่มรถฐานของฉัน” แล้วเลือก dlc.rpf ของรถยนต์ GTA V ที่เล่นได้ในรันเนอร์ (ทำครั้งเดียว แอพจำไว้ให้)':'ไม่พบรถฐาน — กด “เพิ่มรถฐานของฉัน”');
   await step('กำลังโหลดรถฐาน “'+rec.name+'”…');const d=await loadDonor(rec);P=d.p;base=d.key;if(rec.kind!=='unknown'&&kind!=='unknown'&&rec.kind!==kind)dnote='⚠ ชนิดรถไม่ตรงกับรถฐาน (รถ SA: '+kind+', รถฐาน: '+rec.kind+') ล้อ/ประตูอาจไม่ขยับ'}
+ let donorYtd=null;try{donorYtd=await P.baseBytes(base.replace(/\.yft$/i,'.ytd'))}catch{}
+ let tnote='';if(donorYtd){const slots=await ytdSlotCount(donorYtd),r=limitTextures(groups,slots,txd);if(r.changed){groups=r.groups;tnote='พื้นผิวมากกว่าช่องของรถฐาน ('+slots+') — รวมสีที่ใกล้กัน/ลดพื้นผิวที่ใช้น้อยเป็นสีทึบ'}}
  await step('แปลงโมเดลหลัก…');const lo=await convertToYft(await P.baseBytes(base),groups,{onProgress:prog});
  const i=base.lastIndexOf('>'),hiKey=base.slice(0,i+1)+base.slice(i+1).replace(/\.yft$/i,'_hi.yft');let hiBase=null;try{hiBase=await P.baseBytes(hiKey)}catch{}
  let hi=null;if(hiBase){await step('แปลงโมเดล _hi…');hi=(await convertToYft(hiBase,groups,{onProgress:prog})).bytes}
- await step('สร้างพื้นผิว .ytd…');let donorYtd=null;try{donorYtd=await P.baseBytes(base.replace(/\.yft$/i,'.ytd'))}catch{}const ytd=await buildSaYtd(txd,lo.texNames,donorYtd);
- await step('ประกอบ dlc.rpf…');const pack=await buildAddonPack(P,{baseKey:base,newName:name,yft:lo.bytes,hi,ytd:ytd.bytes});saPack=pack.bytes;
+ await step('สร้างพื้นผิว .ytd…');const ytd=await buildSaYtd(txd,lo.texNames,donorYtd,SA.images);
+ await step('ประกอบ dlc.rpf…');const pack=await buildAddonPack(P,{baseKey:base,newName:name,yft:lo.bytes,hi,ytd:ytd.bytes,displayName:$('#saName').value.trim()||SA.dffName.replace(/\.[^.]+$/,'')});saPack=pack.bytes;
  const S=lo.stats,L=[`✓ สร้างแพ็กสำเร็จ ${kb(pack.bytes.length)} — รถ “${pack.info.newName}” (ฐาน: ${pack.info.baseName})`,
   `โมเดล: ${S.originalVertices.toLocaleString()} → ${S.vertices.toLocaleString()} จุดยอด${S.weldResolution?' (รวมจุดที่ใกล้กันเพื่อให้พอดีขนาดไฟล์)':''} • ${S.used} ชิ้น • พื้นผิว ${ytd.stats.count}${hi?' • มีไฟล์ _hi':''}`];
- if(notes.missing.size)L.push('พื้นผิวที่ไม่พบใน TXD (ใช้สีทึบแทน): '+[...notes.missing].slice(0,8).join(', ')+(notes.missing.size>8?'…':''));
+ if(notes.skippedAtomics||notes.duplicates)L.push(`ตัดชิ้นที่ไม่จำเป็นออกอัตโนมัติ: LOD/ชิ้นพัง/ชิ้นเสริม ${notes.skippedAtomics} • ชิ้นซ้ำ ${notes.duplicates}${notes.skippedNames.length?' ('+notes.skippedNames.join(', ')+')':''}`);if(tnote)L.push(tnote);L.push(`ชื่อในเกม: “${pack.info.gxt2?($('#saName').value.trim()||pack.info.newName):'—'}”`);
+ if(notes.missing.size)L.push('พื้นผิวที่ไม่พบใน TXD/รูป (ใช้สีทึบแทน): '+[...notes.missing].slice(0,8).join(', ')+(notes.missing.size>8?'…':''));
  if(notes.tinted)L.push(`วัสดุที่มีสีเคลือบทับพื้นผิว ${notes.tinted} อัน — แปลงโดยไม่ใส่สีเคลือบ`);
  L.push(S.boundBones?'ผูกกับกระดูกของรถฐาน: '+S.boundBones+(S.fit?` • ปรับขนาด ${S.fit.scale.toFixed(3)}× เอียง ${S.fit.pitchDeg.toFixed(1)}° ให้ล้อตรงกับรถฐาน`:''):'⚠ ไม่พบชิ้นล้อในไฟล์ SA (ชื่อเฟรม wheel_front/wheel_rear หรือ wheel_lf… ) ล้อจึงไม่หมุน');if(dnote)L.push(dnote);L.push('ค่าขับขี่ ฟิสิกส์ และการชน มาจากรถฐาน • ไฟล์ของแต่งของรถฐานถูกตัดออก');
  $('#saOut').textContent=L.join('\n');$('#saSavePack').hidden=false;status('แปลงเป็น dlc.rpf เสร็จ ('+kb(pack.bytes.length)+')')});
