@@ -19,3 +19,7 @@ assert(worst>30,'every picture stays sharp (PSNR>30 dB) — worst '+worst);
 // textures that are not ours are untouched (names / sizes of the donor's other slots)
 const before=parseYtd(await readResource(donor));let same=0;for(const [n,t] of before.textures){if(y.textures.has(n)&&!imgs.some(i=>i.name===n)){const a=y.textures.get(n);if(a.width===t.width&&a.height===t.height&&a.format===t.format)same++}}
 console.log('donor textures kept as they were:',same,'of',before.textures.size);console.log('ok bestfit');
+// pictures instead of a .txd go through the same path (mergeTxd → buildSaYtd) and the result reports the final sizes
+{const {mergeTxd}=await import('../sa2yft.js');const txd=mergeTxd([],imgs),r2=await buildSaYtd(txd,imgs.map(i=>i.name),donor,[]);
+ assert(r2.stats.sizes&&r2.stats.sizes.length===imgs.length,'sizes reported');const big=r2.stats.sizes.find(x=>x.name==='zzdec4');assert(big.srcW===3264&&big.w<big.srcW,'the 3264 picture was reduced to fit: '+JSON.stringify(big));
+ const y2=parseYtd(await readResource(r2.bytes));for(const im of imgs)assert(y2.textures.has(im.name),im.name+' present');console.log('ok pictures-as-txd sizes:',r2.stats.sizes.map(x=>x.name+' '+x.srcW+'x'+x.srcH+'→'+x.w+'x'+x.h+' '+x.format).join(' | '))}
