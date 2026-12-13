@@ -20,13 +20,13 @@
   <div id="pop" hidden><div class="ph"><input id="popName" aria-label="ชื่อชิ้นส่วน"><button id="popX">✕</button></div><div class="pal" id="popPal"></div>
    <div class="row"><button data-m="translate">ย้าย</button><button data-m="rotate">หมุน</button><button data-m="scale">ขนาด</button><button data-m="free">✋ อิสระ</button></div>
    <div class="row"><button id="popTex" class="pill">🎨 พื้นผิว</button><button id="popHide">🙈 ซ่อน</button><button id="popExp">💾 .yft</button><button id="popDel">🗑 ลบ</button></div></div>
-  <div id="poseBar" hidden><div class="ph"><b>🧍 ท่านั่ง</b><span id="poseHint" class="muted"></span><button id="poseX">✕ ปิด</button></div>
-   <div id="poseList" class="row"></div>
-   <div class="pax"><span>X ซ้าย/ขวา</span><button data-ax="0" data-d="-1">−</button><input id="poseV0" type="number" step="0.1"><button data-ax="0" data-d="1">+</button></div>
-   <div class="pax"><span>Y หน้า/หลัง</span><button data-ax="1" data-d="-1">−</button><input id="poseV1" type="number" step="0.1"><button data-ax="1" data-d="1">+</button></div>
-   <div class="pax"><span>Z บน/ล่าง</span><button data-ax="2" data-d="-1">−</button><input id="poseV2" type="number" step="0.1"><button data-ax="2" data-d="1">+</button></div>
-   <div class="row"><select id="poseStep"><option value="0.5">ทีละ 0.5 ซม.</option><option value="1" selected>ทีละ 1 ซม.</option><option value="5">ทีละ 5 ซม.</option></select><button id="poseReset">↺ คืนค่า</button><button id="poseApply" class="pill">✓ ใช้กับรถ</button><button id="poseSave" class="pill">💾 บันทึก</button></div>
-   <p class="note">ลากจุดสี หรือกด − / + ได้ • หุ่นเป็นแค่แนวทาง ขาและท่าอื่นมาจากอนิเมชันของเกม • ปิดแผงนี้แล้วไปแก้อย่างอื่นต่อได้ ค่าที่ปรับยังอยู่</p></div>
+  <div id="poseBar" hidden><div class="ph" id="poseHandle"><b>🧍 ท่านั่ง</b><span id="poseHint" class="muted"></span><button id="poseMin" title="ย่อ / ขยาย">▾</button><button id="poseX" title="ปิด">✕</button></div>
+   <div id="poseBody"><div id="poseList" class="row"></div>
+    <div class="paxs"><div class="pax"><span>X</span><button data-ax="0" data-d="-1">−</button><input id="poseV0" type="number" step="0.1"><button data-ax="0" data-d="1">+</button></div>
+    <div class="pax"><span>Y</span><button data-ax="1" data-d="-1">−</button><input id="poseV1" type="number" step="0.1"><button data-ax="1" data-d="1">+</button></div>
+    <div class="pax"><span>Z</span><button data-ax="2" data-d="-1">−</button><input id="poseV2" type="number" step="0.1"><button data-ax="2" data-d="1">+</button></div></div>
+    <div class="row"><select id="poseStep"><option value="0.5">0.5 ซม.</option><option value="1" selected>1 ซม.</option><option value="5">5 ซม.</option></select><button id="poseReset">↺</button><button id="poseApply" class="pill">✓ ใช้กับรถ</button><button id="poseSave" class="pill">💾 บันทึก</button></div>
+    <p class="note">X ซ้าย/ขวา • Y หน้า/หลัง • Z บน/ล่าง (ซม.) • ลากจุดสีบนรถได้ • ลากแถบหัวเพื่อย้ายแผง • ▾ ย่อให้เห็นรถเต็มจอ</p></div></div>
   <div id="stBar" hidden><div class="sbt">ปรับรูป — ลากบนชิ้นส่วนเพื่อเลื่อน • แตะตำแหน่งใหม่เพื่อย้าย</div><label>ขนาด <input type="range" id="sbSize" min="0.02" max="1" step="0.01"></label><label>หมุน <input type="range" id="sbRot" min="-180" max="180" step="1"></label><div class="row"><button id="sbDel">🗑 เอารูปนี้ออก</button><button id="sbDone" class="pill">✓ เสร็จ</button></div></div>
   <div id="start"><div class="car">M</div><h1>Momday</h1><p>เปิด <b>dlc.rpf</b> หรือไฟล์ .yft / .ydr / .ydd / .glb / .obj / .stl</p><button id="startBtn" class="pill big">📂 เปิดไฟล์…</button><div id="startErr"></div></div>
   <div id="busy" hidden><div class="spin"></div><span id="busyTxt">กำลังทำงาน…</span></div><div id="toast"></div></section>

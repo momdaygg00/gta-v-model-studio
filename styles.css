@@ -73,8 +73,10 @@ main{grid-template-columns:minmax(0,1fr) clamp(210px,32vw,290px)}
 #ptCv{width:min(360px,86vw)!important;touch-action:none;cursor:grab}
 #ptCtl{margin:6px 0}#ptCtl label{display:flex;align-items:center;gap:8px;font-size:13px;margin:3px 0}#ptCtl input[type=range]{flex:1}
 
-#poseBar{position:absolute;left:8px;right:8px;bottom:84px;z-index:7;padding:8px 10px;background:#0d1730f2;backdrop-filter:blur(12px);border:1px solid #ffb347;border-radius:16px;box-shadow:0 10px 30px #0008;max-height:58%;overflow:auto}
-#poseBar[hidden]{display:none}#poseBar .ph{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-bottom:4px}#poseBar .ph .muted{flex:1;font-size:12px}
-#poseBar .row{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}#poseBar .row>button,#poseBar .row>select{flex:1;min-width:70px}
-#poseBar .chip{flex:0 0 auto!important;min-width:0!important;padding:4px 10px;border-radius:99px}#poseBar .chip.on{background:#ffb347;color:#1a1000}
-#poseBar .pax{display:flex;align-items:center;gap:6px;margin:3px 0;font-size:13px}#poseBar .pax span{width:92px}#poseBar .pax input{flex:1;min-width:0;text-align:center}#poseBar .pax button{width:44px}
+#poseBar{position:absolute;left:8px;bottom:84px;z-index:7;width:min(360px,58%);padding:6px 8px;background:#0d1730d0;backdrop-filter:blur(8px);border:1px solid #ffb347;border-radius:14px;box-shadow:0 6px 20px #0007;max-height:70%;overflow:auto;font-size:12px}
+#poseBar[hidden]{display:none}#poseBar .ph{display:flex;gap:6px;align-items:center;margin-bottom:3px;cursor:grab;touch-action:none;user-select:none}#poseBar .ph b{font-size:12px;white-space:nowrap}#poseBar .ph .muted{flex:1;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#poseBar .ph button{width:30px;height:28px;min-width:0;padding:0}
+#poseBar.min{width:auto;max-width:min(300px,70%)}#poseBar.min #poseBody{display:none}#poseBar.min .ph{margin:0}
+#poseBar .row{display:flex;gap:4px;flex-wrap:wrap;margin:3px 0}#poseBar .row>button,#poseBar .row>select{flex:1;min-width:0;padding:4px 6px;font-size:12px}
+#poseBar .chip{flex:0 0 auto!important;padding:3px 8px!important;border-radius:99px;font-size:11px}#poseBar .chip.on{background:#ffb347;color:#1a1000}
+#poseBar .paxs{display:flex;gap:4px}#poseBar .pax{flex:1;display:flex;align-items:center;gap:2px;margin:2px 0;min-width:0}#poseBar .pax span{width:12px;font-weight:700}#poseBar .pax input{flex:1;min-width:0;width:100%;text-align:center;padding:2px;font-size:12px}#poseBar .pax button{width:28px;min-width:0;padding:0;height:30px}
+#poseBar .note{font-size:10px;margin:2px 0 0;opacity:.7}

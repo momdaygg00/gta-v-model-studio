@@ -14,7 +14,7 @@ const SEM=['position','blendWeights','blendIndices','normal','colour0','colour1'
 const hex2=n=>n.toString(16).padStart(2,'0');
 // ---------------------------------------------------------------- 1) SA model -> groups of triangles per texture / colour
 // which moving part of the donor a SA frame belongs to: wheels spin on the donor's wheel bones, the front forks follow the steering
-const TAGBONE={F:'wheel_lf',R:'wheel_lr',lf:'wheel_lf',rf:'wheel_rf',lb:'wheel_lr',lr:'wheel_lr',rb:'wheel_rr',rr:'wheel_rr',K:'forks_l',dlf:'door_dside_f',drf:'door_pside_f',dlr:'door_dside_r',drr:'door_pside_r',bon:'bonnet',boo:'boot',bf:'bumper_f',br:'bumper_r'};
+const TAGBONE={F:'wheel_lf',R:'wheel_lr',lf:'wheel_lf',rf:'wheel_rf',lb:'wheel_lr',lr:'wheel_lr',rb:'wheel_rr',rr:'wheel_rr',K:'forks_l',H:'handlebars',dlf:'door_dside_f',drf:'door_pside_f',dlr:'door_dside_r',drr:'door_pside_r',bon:'bonnet',boo:'boot',bf:'bumper_f',br:'bumper_r'};
 const PARTTAG={door_lf:'dlf',door_rf:'drf',door_lr:'dlr',door_lb:'dlr',door_rr:'drr',door_rb:'drr',bonnet:'bon',boot:'boo',bump_front:'bf',bump_rear:'br'}; // SA car dummies -> donor bones (only used when the donor has that bone)
 function frameTag(frames,fi){for(let x=fi,guard=0;x>=0&&x<frames.length&&guard<64;x=frames[x].parent,guard++){const nm=(frames[x].name||'').trim().toLowerCase().replace(/_dummy$/,'');
   if(nm==='wheel_front')return'F';if(nm==='wheel_rear')return'R';const m=/^wheel_(lf|rf|lb|rb|lr|rr)$/.exec(nm);if(m)return m[1];if(nm==='forks_front')return'K';if(PARTTAG[nm])return PARTTAG[nm]}return''}
@@ -197,8 +197,24 @@ export function alignGroups(groups,bones){const box=tags=>{let a=[1e30,1e30,1e30
   for(let i=0;i<p.pos.length;i+=3){const x=p.pos[i],qy=p.pos[i+1]-F[0],qz=p.pos[i+2]-F[1];pos[i]=sc*x;pos[i+1]=dF[0]+sc*(c*qy-sn*qz);pos[i+2]=dF[1]+sc*(sn*qy+c*qz);
    const ny=p.nor[i+1],nz=p.nor[i+2];nor[i]=p.nor[i];nor[i+1]=c*ny-sn*nz;nor[i+2]=sn*ny+c*nz}return{...p,pos,nor}})}));
  return{groups:out,fit:{scale:sc,pitchDeg:th*180/Math.PI,wheelbaseSA:sl,wheelbaseDonor:dl}}}
+// WHEELIE FIX: SA keeps the whole front end (lower fork, wheel guard, handlebars, headlight, cowl) under ONE frame (forks_front) -> all of it was skinned to the donor's
+// `forks_l`, the bone that slides DOWN with the front suspension. In a wheelie the suspension is fully extended, so the head (handlebars / headlight / cowl) was dragged down
+// with the wheel and left the rider's hands (the grips live on `handlebars`). Triangles of the K groups that lie above the wheel are therefore moved to a new tag H
+// (-> donor bone `handlebars`: steers with the bars, does not follow the suspension). The lower fork + fender stay on forks_l. Needs a donor with both bones.
+function splitPartByZ(p,zc){const nT=p.idx.length/3,lo=[],hi=[];for(let t=0;t<nT;t++){const a=p.idx[3*t],b=p.idx[3*t+1],c=p.idx[3*t+2];(( p.pos[3*a+2]+p.pos[3*b+2]+p.pos[3*c+2])/3>=zc?hi:lo).push(a,b,c)}
+ const sub=tris=>{if(!tris.length)return null;const map=new Map(),pos=[],nor=[],uv=[],idx=[];for(const v of tris){let id=map.get(v);if(id===undefined){id=pos.length/3;map.set(v,id);pos.push(p.pos[3*v],p.pos[3*v+1],p.pos[3*v+2]);nor.push(p.nor[3*v],p.nor[3*v+1],p.nor[3*v+2]);uv.push(p.uv[2*v],p.uv[2*v+1])}idx.push(id)}
+  return{...p,pos:Float32Array.from(pos),nor:Float32Array.from(nor),uv:Float32Array.from(uv),idx:Uint32Array.from(idx)}};return{lo:sub(lo),hi:sub(hi)}}
+export function splitFrontEnd(groups,bones){const wl=bones?.get('wheel_lf')||bones?.get('wheel_front'),hb=bones?.get('handlebars'),fl=bones?.get('forks_l');
+ if(!wl||!hb||!fl||!groups.some(g=>g.tag==='K'))return{groups,split:null};
+ // wheel radius: from the front wheel meshes (F / lf / rf groups); fallback 0.30 m
+ let zmin=1e30,zmax=-1e30;for(const g of groups)if(g.tag==='F'||g.tag==='lf'||g.tag==='rf')for(const p of g.parts)for(let i=2;i<p.pos.length;i+=3){if(p.pos[i]<zmin)zmin=p.pos[i];if(p.pos[i]>zmax)zmax=p.pos[i]}
+ const r=zmax>zmin?(zmax-zmin)/2:0.30,wz=wl.p[2],bz=hb.p[2],zc=Math.min(wz+r*1.25,wz+(bz-wz)*0.6); // above the top of the wheel/fender, below the handlebar
+ let up=0,low=0;const out=[];
+ for(const g of groups){if(g.tag!=='K'){out.push(g);continue}const lo=[],hi=[];for(const p of g.parts){const s=splitPartByZ(p,zc);if(s.lo){lo.push(s.lo);low+=s.lo.idx.length/3}if(s.hi){hi.push(s.hi);up+=s.hi.idx.length/3}}
+  if(lo.length)out.push({...g,key:g.key.replace(/#K$/,'#K'),tag:'K',parts:lo});if(hi.length)out.push({...g,key:g.key.replace(/#K$/,'#H'),tag:'H',parts:hi})}
+ return{groups:out,split:{zCut:zc,wheelRadius:r,upperTriangles:up,lowerTriangles:low}}}
 export async function convertToYft(baseBytes,groups,{onProgress=()=>{},limit=0xFFFFFE-4096,maxVertices=Infinity,mode='full',align=true}={}){
- let fit=null;const pr=await probeBase(baseBytes);if(align){const a=alignGroups(groups,pr.bones);groups=a.groups;fit=a.fit}const total=countVertices(groups);let target=Math.min(total,330000),lastErr=null,maxV=65535,maxI=1e9;
+ let fit=null;const pr=await probeBase(baseBytes);if(align){const a=alignGroups(groups,pr.bones);groups=a.groups;fit=a.fit}let frontSplit=null;{const sp=splitFrontEnd(groups,pr.bones);groups=sp.groups;frontSplit=sp.split}const total=countVertices(groups);let target=Math.min(total,330000),lastErr=null,maxV=65535,maxI=1e9;
  if(pr.inline){maxV=Math.max(256,Math.floor(0x39000/pr.stride));maxI=0x20000-6;target=Math.min(total,Math.floor(pr.capBytes*.72/(pr.stride+14)))}
  target=Math.min(target,maxVertices);
  for(let attempt=0;attempt<30;attempt++){const R=chooseWeld(groups,target);if(R<0)throw new Error('ลดจำนวนจุดยอดไม่ได้พอ');onProgress(`สร้างโมเดล (ครั้งที่ ${attempt+1}${R?', รวมจุดยอดให้เหลือประมาณ '+target.toLocaleString():''})…`);
@@ -206,7 +222,7 @@ export async function convertToYft(baseBytes,groups,{onProgress=()=>{},limit=0xF
   if(chunks.length>pr.slots){target=Math.floor(Math.min(target,used)*Math.min(.93,pr.slots/chunks.length*.95));lastErr=new Error(`รถฐานมีช่อง ${pr.slots} ช่อง แต่โมเดลต้องใช้ ${chunks.length} ช่อง`);continue}
   let r;try{r=await writeYft(baseBytes,chunks,{mode})}catch(e){if(e.code==='NO_BUF_SPACE'){target=Math.floor(Math.min(target,used)*.9);lastErr=e;continue}if(e.code==='CHUNK_TOO_BIG'){maxV=Math.floor(maxV*.8);lastErr=e;continue}throw e}
   if(r.bytes.length>limit){target=Math.floor(Math.min(target,used)*Math.min(.9,limit/r.bytes.length*.95));lastErr=new Error('ไฟล์ .yft ใหญ่เกิน 16 MB ที่ RPF รับได้');continue}
-  r.stats.originalVertices=total;r.stats.fit=fit;r.stats.boundBones=[...new Set(chunks.map(x=>x.tag).filter(Boolean))].map(t=>t+'→'+TAGBONE[t]).join(' ');r.stats.weldResolution=R;r.stats.uvGrid=UVQ;r.chunks=chunks;return r}
+  r.stats.originalVertices=total;r.stats.fit=fit;r.stats.frontSplit=frontSplit;r.stats.boundBones=[...new Set(chunks.map(x=>x.tag).filter(Boolean))].map(t=>t+'→'+TAGBONE[t]).join(' ');r.stats.weldResolution=R;r.stats.uvGrid=UVQ;r.chunks=chunks;return r}
  throw lastErr||new Error('แปลงไม่สำเร็จ')}
 // ---- pictures instead of a .txd: they become texture-dictionary entries of the same shape parseTxd gives, so prepareSa / limitTextures / buildSaYtd treat them exactly like a real .txd ----
 const normName=s=>String(s).toLowerCase().replace(/\.[a-z0-9]+$/,'').replace(/[^a-z0-9]/g,'');
