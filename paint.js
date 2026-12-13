@@ -23,13 +23,15 @@ export function uvMask(w,h,uvs,idx,grow=1){const m=new Uint8Array(w*h),mod=(a,n)
 const oy=(o,n)=>o*n;
 export function fillMasked(rgba,mask,hex){const r=parseInt(hex.slice(1,3),16),g=parseInt(hex.slice(3,5),16),b=parseInt(hex.slice(5,7),16);for(let i=0;i<mask.length;i++)if(mask[i]){rgba[4*i]=r;rgba[4*i+1]=g;rgba[4*i+2]=b;rgba[4*i+3]=255}}
 // sticker {w,h,rgba}; place {u,v,size(fraction of texture width),rot(deg)}; only masked texels are changed
-export function stamp(rgba,w,h,st,place,mask=null){const tw=Math.max(1,place.size*w),sc=tw/st.w,th=st.h*sc,cx=place.u*w,cy=place.v*h,rad=(place.rot||0)*Math.PI/180,cs=Math.cos(rad),sn=Math.sin(rad);
- const R=Math.ceil(Math.hypot(tw,th)/2)+1;
- for(let y=Math.floor(cy-R);y<=Math.ceil(cy+R);y++)for(let x=Math.floor(cx-R);x<=Math.ceil(cx+R);x++){const dx=x+.5-cx,dy=y+.5-cy,lx=(dx*cs+dy*sn)/sc+st.w/2,ly=(-dx*sn+dy*cs)/sc+st.h/2;if(lx<0||ly<0||lx>=st.w||ly>=st.h)continue;
-  const tx=((x%w)+w)%w,ty=((y%h)+h)%h,o=4*(ty*w+tx);if(mask&&!mask[ty*w+tx])continue;
-  const fx=Math.max(0,lx-.5),fy=Math.max(0,ly-.5),x0=Math.floor(fx),y0=Math.floor(fy),x1=Math.min(st.w-1,x0+1),y1=Math.min(st.h-1,y0+1),ax=fx-x0,ay=fy-y0,s=(xx,yy,c)=>st.rgba[4*(yy*st.w+xx)+c];
-  const smp=c=>(s(x0,y0,c)*(1-ax)+s(x1,y0,c)*ax)*(1-ay)+(s(x0,y1,c)*(1-ax)+s(x1,y1,c)*ax)*ay,a=smp(3)/255;if(a<=0)continue;
-  for(let c=0;c<3;c++)rgba[o+c]=Math.round(smp(c)*a+rgba[o+c]*(1-a));rgba[o+3]=255}}
+export function stamp(rgba,w,h,st,place,mask=null){ // place: {u,v,size(width as a fraction of the texture),rot,sx,sy} — sx/sy stretch the picture (1 = keep its shape)
+ const sxm=place.sx||1,sym=place.sy||1,tw=Math.max(1,place.size*w)*sxm,th=Math.max(1,place.size*w*st.h/st.w)*sym,scx=tw/st.w,scy=th/st.h,cx=place.u*w,cy=place.v*h,rad=(place.rot||0)*Math.PI/180,cs=Math.cos(rad),sn=Math.sin(rad);
+ const R=Math.ceil(Math.hypot(tw,th)/2)+1,n=Math.max(1,Math.min(4,Math.ceil(Math.max(1/scx,1/scy)-1e-6))); // picture bigger than its place: average n×n taps per pixel (no jagged edges / aliasing)
+ for(let y=Math.floor(cy-R);y<=Math.ceil(cy+R);y++)for(let x=Math.floor(cx-R);x<=Math.ceil(cx+R);x++){const tx=((x%w)+w)%w,ty=((y%h)+h)%h,o=4*(ty*w+tx);if(mask&&!mask[ty*w+tx])continue;
+  let ar=0,ag=0,ab=0,aa=0;
+  for(let j=0;j<n;j++)for(let i=0;i<n;i++){const dx=x+(i+.5)/n-cx,dy=y+(j+.5)/n-cy,lx=(dx*cs+dy*sn)/scx+st.w/2,ly=(-dx*sn+dy*cs)/scy+st.h/2;if(lx<0||ly<0||lx>=st.w||ly>=st.h)continue;
+   const fx=Math.max(0,lx-.5),fy=Math.max(0,ly-.5),x0=Math.floor(fx),y0=Math.floor(fy),x1=Math.min(st.w-1,x0+1),y1=Math.min(st.h-1,y0+1),ax=fx-x0,ay=fy-y0,s=(xx,yy,c)=>st.rgba[4*(yy*st.w+xx)+c];
+   const smp=c=>(s(x0,y0,c)*(1-ax)+s(x1,y0,c)*ax)*(1-ay)+(s(x0,y1,c)*(1-ax)+s(x1,y1,c)*ax)*ay,a=smp(3)/255;if(a<=0)continue;ar+=smp(0)*a;ag+=smp(1)*a;ab+=smp(2)*a;aa+=a}
+  if(aa<=0)continue;const A=aa/(n*n),col=[ar/aa,ag/aa,ab/aa];for(let c=0;c<3;c++)rgba[o+c]=Math.round(col[c]*A+rgba[o+c]*(1-A));rgba[o+3]=255}}
 // ---- block encoders ----
 const q5=v=>Math.min(31,Math.max(0,Math.round(v*31/255))),q6=v=>Math.min(63,Math.max(0,Math.round(v*63/255))),x5=v=>Math.round(v*255/31),x6=v=>Math.round(v*255/63);
 // DXT colour block: endpoints from the principal axis of the 16 pixels, then 3 rounds of least-squares refinement of the endpoints for the chosen indices

@@ -69,3 +69,12 @@ main{grid-template-columns:minmax(0,1fr) clamp(210px,32vw,290px)}
 #saNeed{margin:6px 0}#saNeed .nrow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:4px 0;font-size:13px}#saNeed .nrow b{min-width:90px}#saNeed select{max-width:46%}
 
 .texmats{margin:8px 0;padding:6px 8px;border:1px solid #243a6b;border-radius:12px}.texmats .texrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:5px 0}.mtag{font-size:11px;padding:2px 8px;border-radius:99px;background:#1f3a78}.texcard.flash{outline:2px solid var(--acc)}
+
+#ptCv{width:min(360px,86vw)!important;touch-action:none;cursor:grab}
+#ptCtl{margin:6px 0}#ptCtl label{display:flex;align-items:center;gap:8px;font-size:13px;margin:3px 0}#ptCtl input[type=range]{flex:1}
+
+#poseBar{position:absolute;left:8px;right:8px;bottom:84px;z-index:7;padding:8px 10px;background:#0d1730f2;backdrop-filter:blur(12px);border:1px solid #ffb347;border-radius:16px;box-shadow:0 10px 30px #0008;max-height:58%;overflow:auto}
+#poseBar[hidden]{display:none}#poseBar .ph{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-bottom:4px}#poseBar .ph .muted{flex:1;font-size:12px}
+#poseBar .row{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}#poseBar .row>button,#poseBar .row>select{flex:1;min-width:70px}
+#poseBar .chip{flex:0 0 auto!important;min-width:0!important;padding:4px 10px;border-radius:99px}#poseBar .chip.on{background:#ffb347;color:#1a1000}
+#poseBar .pax{display:flex;align-items:center;gap:6px;margin:3px 0;font-size:13px}#poseBar .pax span{width:92px}#poseBar .pax input{flex:1;min-width:0;text-align:center}#poseBar .pax button{width:44px}

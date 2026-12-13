@@ -206,8 +206,23 @@ export async function convertToYft(baseBytes,groups,{onProgress=()=>{},limit=0xF
   if(chunks.length>pr.slots){target=Math.floor(Math.min(target,used)*Math.min(.93,pr.slots/chunks.length*.95));lastErr=new Error(`รถฐานมีช่อง ${pr.slots} ช่อง แต่โมเดลต้องใช้ ${chunks.length} ช่อง`);continue}
   let r;try{r=await writeYft(baseBytes,chunks,{mode})}catch(e){if(e.code==='NO_BUF_SPACE'){target=Math.floor(Math.min(target,used)*.9);lastErr=e;continue}if(e.code==='CHUNK_TOO_BIG'){maxV=Math.floor(maxV*.8);lastErr=e;continue}throw e}
   if(r.bytes.length>limit){target=Math.floor(Math.min(target,used)*Math.min(.9,limit/r.bytes.length*.95));lastErr=new Error('ไฟล์ .yft ใหญ่เกิน 16 MB ที่ RPF รับได้');continue}
-  r.stats.originalVertices=total;r.stats.fit=fit;r.stats.boundBones=[...new Set(chunks.map(x=>x.tag).filter(Boolean))].map(t=>t+'→'+TAGBONE[t]).join(' ');r.stats.weldResolution=R;r.chunks=chunks;return r}
+  r.stats.originalVertices=total;r.stats.fit=fit;r.stats.boundBones=[...new Set(chunks.map(x=>x.tag).filter(Boolean))].map(t=>t+'→'+TAGBONE[t]).join(' ');r.stats.weldResolution=R;r.stats.uvGrid=UVQ;r.chunks=chunks;return r}
  throw lastErr||new Error('แปลงไม่สำเร็จ')}
+// ---- pictures instead of a .txd: they become texture-dictionary entries of the same shape parseTxd gives, so prepareSa / limitTextures / buildSaYtd treat them exactly like a real .txd ----
+const normName=s=>String(s).toLowerCase().replace(/\.[a-z0-9]+$/,'').replace(/[^a-z0-9]/g,'');
+const lev=(a,b)=>{const m=a.length,n=b.length;let p=Array.from({length:n+1},(_,j)=>j);for(let i=1;i<=m;i++){const q=[i];for(let j=1;j<=n;j++)q[j]=Math.min(p[j]+1,q[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=q}return p[n]};
+export const imagesToTxd=images=>images.map(im=>({name:im.name,mask:'',width:im.w,height:im.h,depth:32,mips:1,format:null,data:null,levels:[],rgba:im.rgba}));
+export function mergeTxd(txd,images){const m=new Map();for(const t of txd)m.set(t.name.toLowerCase(),t);for(const t of imagesToTxd(images))m.set(t.name.toLowerCase(),t);return[...m.values()]}
+// automatic: picture ↔ texture name the .dff asks for. 1) same name (ignoring case / extension / punctuation) 2) similar name (one contains the other, or ≤2 typos) 3) the only picture and the only texture left over.
+// have = names a .txd already provides (they are not guessed for). Returns the pictures renamed to the texture names plus what stayed unmatched.
+export function autoMatchImages(texNames,images,have=new Set()){const need=[...new Set(texNames)],used=new Set(),res=[],byNorm=new Map();images.forEach((im,i)=>{const k=normName(im.name);if(!byNorm.has(k))byNorm.set(k,i)});
+ const take=(tn,i,how)=>{used.add(i);res.push({tex:tn,image:images[i],how})},done=tn=>res.some(r=>r.tex===tn);
+ for(const tn of need){const i=byNorm.get(normName(tn));if(i!==undefined&&!used.has(i))take(tn,i,'ชื่อตรงกัน')}
+ for(const tn of need){if(done(tn)||have.has(tn.toLowerCase()))continue;const k=normName(tn);if(k.length<3)continue;let best=-1,bs=0;
+  images.forEach((im,i)=>{if(used.has(i))return;const m=normName(im.name);if(m.length<3)return;let sc=0;if(m.includes(k)||k.includes(m))sc=Math.min(m.length,k.length)/Math.max(m.length,k.length)+.3;else{const L=Math.max(k.length,m.length),d=lev(k,m);if(L>=4&&d<=2)sc=1-d/L}if(sc>bs){bs=sc;best=i}});
+  if(best>=0&&bs>=.5)take(tn,best,'ชื่อใกล้เคียง')}
+ const leftTex=need.filter(n=>!done(n)&&!have.has(n.toLowerCase())),leftImg=images.map((_,i)=>i).filter(i=>!used.has(i));if(leftTex.length===1&&leftImg.length===1)take(leftTex[0],leftImg[0],'เหลือคู่เดียว');
+ return{matched:res.map(r=>({tex:r.tex,image:r.image.name,how:r.how})),images:res.map(r=>({...r.image,name:r.tex})),unmatchedTex:need.filter(n=>!done(n)&&!have.has(n.toLowerCase())),unmatchedImg:images.filter((_,i)=>!used.has(i)).map(i=>i.name)}}
 // .ytd for the converted vehicle: used SA textures + 4x4 solid-colour textures (mc_RRGGBB) for untextured / missing materials
 export async function buildSaYtd(txd,texNames,donorYtd=null,images=[]){const want=new Set(texNames.map(n=>n.toLowerCase())),map=new Map();
  for(const t of txd.filter(t=>want.has(t.name.toLowerCase()))){const b=txdToYtdTextures([t])[0];map.set(t.name.toLowerCase(),b.format==='bgra'&&t.rgba&&(t.width>8||t.height>8)?lazyTex(t.name,t.rgba,t.width,t.height):shrinkTexture(b))}
@@ -244,7 +259,7 @@ export async function fillDonorYtd(donorBytes,list){const res=await readResource
  const order=slots.map(s=>({s,h:joaat(s.name)})).sort((a,b)=>a.h-b.h||(a.s.name<b.s.name?-1:1));
  order.forEach((x,i)=>{dv.setUint32(parr+8*i,0x50000000+x.s.so,true);dv.setUint32(parr+8*i+4,0,true);dv.setUint32(harr+4*i,x.h,true)});
  const comp=await deflateRaw(d),out=new Uint8Array(16+comp.length);out.set(donorBytes.subarray(0,16));out.set(comp,16);
- return{bytes:out,stats:{count:n,replaced:ours.length,inPlace:true,compressed:out.length}}}
+ return{bytes:out,stats:{count:n,replaced:ours.length,inPlace:true,compressed:out.length,sizes:ours.map(t=>({name:t.name,w:t.width,h:t.height,format:t.format,srcW:t.src?t.src.w:t.width,srcH:t.src?t.src.h:t.height}))}}}
 
 // ---- donor slimming (for bundling a donor with the app): the converter overwrites the donor's old geometry buffers and most of its textures anyway ----
 // stripDonorYft: zero the old vertex/index buffers of the high LOD (keeps every structure / pointer / flag byte-identical)
